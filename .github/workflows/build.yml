@@ -1,0 +1,161 @@
+name: Build v2block APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      NDK_VERSION: '30.0.16248370'
+      GO_VERSION: '1.26'
+      # Exact commits taken from the PattNG fork this app is based on
+      LIBXRAY_SHA: 'a274c105d2cdd0155780754c7242b5072a2aaf46'
+      AETHER_SHA: 'd58f9d568083129ce2c767c85054021eb3ee6a38'
+      HEV_SHA: '74a76b9eca60f34b72f333f8664d353a0c9adf20'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch dependencies (replaces git submodules)
+        run: |
+          git clone https://github.com/patterniha/AndroidLibXrayLite.git AndroidLibXrayLite
+          git -C AndroidLibXrayLite checkout "$LIBXRAY_SHA"
+          echo "CURRENT_TAG=$(git -C AndroidLibXrayLite describe --tags --abbrev=0)" >> $GITHUB_ENV
+          git clone https://github.com/patterniha/Aether.git aether
+          git -C aether checkout "$AETHER_SHA"
+          git -C aether submodule update --init --recursive
+          git clone https://github.com/heiher/hev-socks5-tunnel.git hev-socks5-tunnel
+          git -C hev-socks5-tunnel checkout "$HEV_SHA"
+          git -C hev-socks5-tunnel submodule update --init --recursive
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
+
+      - name: Install NDK
+        run: |
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --channel=0 --install "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> $GITHUB_ENV
+
+      # ---- libhevtun (tun2socks) ----
+      - name: Restore libhevtun
+        id: c-hev
+        uses: actions/cache/restore@v4
+        with:
+          path: libs
+          key: hev-${{ env.HEV_SHA }}-${{ env.NDK_VERSION }}-${{ hashFiles('compile-hevtun.sh') }}
+      - name: Build libhevtun
+        if: steps.c-hev.outputs.cache-hit != 'true'
+        run: bash compile-hevtun.sh
+      - name: Save libhevtun
+        if: steps.c-hev.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: libs
+          key: hev-${{ env.HEV_SHA }}-${{ env.NDK_VERSION }}-${{ hashFiles('compile-hevtun.sh') }}
+
+      # ---- Aether core (Rust) ----
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+      - name: Restore libaether
+        id: c-aether
+        uses: actions/cache/restore@v4
+        with:
+          path: libs-aether
+          key: aether-${{ env.AETHER_SHA }}-${{ env.NDK_VERSION }}-${{ hashFiles('compile-aether.sh') }}
+      - name: Build libaether
+        if: steps.c-aether.outputs.cache-hit != 'true'
+        run: bash compile-aether.sh
+      - name: Save libaether
+        if: steps.c-aether.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: libs-aether
+          key: aether-${{ env.AETHER_SHA }}-${{ env.NDK_VERSION }}-${{ hashFiles('compile-aether.sh') }}
+
+      # ---- Psiphon client + pluggable transport (Go) ----
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Restore Psiphon and PT
+        id: c-go
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            libs-psiphon
+            libs-pt
+          key: go-${{ env.AETHER_SHA }}-${{ env.GO_VERSION }}-${{ hashFiles('compile-psiphon.sh', 'compile-pt.sh') }}
+      - name: Build Psiphon client and pluggable transport
+        if: steps.c-go.outputs.cache-hit != 'true'
+        run: |
+          bash compile-psiphon.sh
+          bash compile-pt.sh
+      - name: Save Psiphon and PT
+        if: steps.c-go.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            libs-psiphon
+            libs-pt
+          key: go-${{ env.AETHER_SHA }}-${{ env.GO_VERSION }}-${{ hashFiles('compile-psiphon.sh', 'compile-pt.sh') }}
+
+      - name: Stage native libraries
+        run: |
+          mkdir -p V2rayNG/app/libs
+          cp -r libs/. V2rayNG/app/libs/
+          cp -r libs-aether/. V2rayNG/app/libs/
+          cp -r libs-psiphon/. V2rayNG/app/libs/
+          cp -r libs-pt/. V2rayNG/app/libs/
+
+      - name: Fetch Psiphon server list
+        run: bash fetch-psiphon-servers.sh
+
+      - name: Download libv2ray.aar
+        run: |
+          curl -fL -o V2rayNG/app/libs/libv2ray.aar \
+            "https://github.com/patterniha/AndroidLibXrayLite/releases/download/${CURRENT_TAG}/libv2ray.aar"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+
+      - name: Create signing key
+        run: |
+          keytool -genkeypair -v -keystore $RUNNER_TEMP/v2block.jks -alias v2block \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass v2block123 -keypass v2block123 -dname "CN=v2block"
+
+      - name: Build APK
+        working-directory: V2rayNG
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          gradle assemblePlaystoreRelease -PNDK_VERSION="$NDK_VERSION" \
+            -Pandroid.injected.signing.store.file=$RUNNER_TEMP/v2block.jks \
+            -Pandroid.injected.signing.store.password=v2block123 \
+            -Pandroid.injected.signing.key.alias=v2block \
+            -Pandroid.injected.signing.key.password=v2block123
+
+      - name: List native libraries in the APK
+        run: |
+          for apk in V2rayNG/app/build/outputs/apk/*/release/*.apk; do
+            echo "$apk"; unzip -Z1 "$apk" | grep '^lib/' | sed 's/^/  /'
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2block-apk
+          path: V2rayNG/app/build/outputs/apk/**/release/*.apk
+          if-no-files-found: error
