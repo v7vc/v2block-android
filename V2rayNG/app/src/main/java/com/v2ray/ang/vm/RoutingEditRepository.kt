@@ -13,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * PattNG: where the routing rule editor reads what it opens on, finds the profile a rule sends to and stores, or
+ * v2block: where the routing rule editor reads what it opens on, finds the profile a rule sends to and stores, or
  * deletes, the rule.
  */
 interface RoutingEditSource : ProfileNameSource {
@@ -41,7 +41,7 @@ interface RoutingEditSource : ProfileNameSource {
 }
 
 /**
- * PattNG: where the routing settings screen reads its rules and stores what it changes in their list, whether each is
+ * v2block: where the routing settings screen reads its rules and stores what it changes in their list, whether each is
  * on and their order, see [RoutingSettingsViewModel], by the ids of the rules.
  */
 interface RoutingSettingsSource {
@@ -51,15 +51,21 @@ interface RoutingSettingsSource {
      */
     suspend fun loadRules(): List<RulesetItem>
 
-    /** Stores [rule] in place of the stored rule with its id; nothing when no rule has it any more. */
-    suspend fun updateRule(rule: RulesetItem)
+    /** Stores [rule] in place of the stored rule with its id; nothing when no rule has it any more. False, logged, when the storage refused it. */
+    suspend fun updateRule(rule: RulesetItem): Boolean
 
-    /** Moves the stored rule of [fromId] to where the rule of [toId] stands; nothing when no rule has either any more. */
-    suspend fun moveRule(fromId: String, toId: String)
+    /**
+     * Moves the stored rule of [fromId] to where the rule of [toId] stands; nothing when no rule has either any more.
+     * False, logged, when the storage refused it.
+     */
+    suspend fun moveRule(fromId: String, toId: String): Boolean
+
+    /** Deletes the stored rule of [id]; nothing when no rule has it any more. False, logged, when the storage refused it. */
+    suspend fun removeRule(id: String): Boolean
 }
 
 /**
- * PattNG: where the rule of [id] stands among [rules] now, found again by its id, since the list may have changed while
+ * v2block: where the rule of [id] stands among [rules] now, found again by its id, since the list may have changed while
  * the editor was open: -1 when no rule has it. A rule from before rules had ids goes by [position], where the screen was
  * opened on it, while the list reaches that far.
  */
@@ -69,14 +75,14 @@ internal fun storedAt(rules: List<RulesetItem>?, id: String, position: Int): Int
 }
 
 /**
- * PattNG: the rule an editor opens on among [rules]: the one of [reopenedId], the id the editor kept, when it comes back
+ * v2block: the rule an editor opens on among [rules]: the one of [reopenedId], the id the editor kept, when it comes back
  * after its process was gone, else the one at [position]; null for none, as for a new rule or one gone.
  */
 internal fun openedRule(rules: List<RulesetItem>?, position: Int, reopenedId: String?): RulesetItem? =
     if (reopenedId != null) rules?.firstOrNull { it.id == reopenedId } else rules?.getOrNull(position)
 
 /**
- * PattNG: [RoutingEditSource] and [RoutingSettingsSource] over [MmkvManager], which stores the routing rules: it moves
+ * v2block: [RoutingEditSource] and [RoutingSettingsSource] over [MmkvManager], which stores the routing rules: it moves
  * their reads and writes off the main thread, each read, change and write while no other runs, see
  * [SettingsManager.changeRoutingRulesets], finding a rule again by its id, logs a write the storage refused, and lets
  * the screens' view models be tested without it.
@@ -121,22 +127,21 @@ class RoutingEditRepository : RoutingEditSource, RoutingSettingsSource {
         }
     }
 
-    override suspend fun updateRule(rule: RulesetItem) {
-        change("rule ${rule.id}") {
-            val rules = MmkvManager.decodeRoutingRulesets() ?: return@change true
-            val index = rules.indexOfFirst { it.id == rule.id }.takeIf { it >= 0 } ?: return@change true
-            rules[index] = rule
-            MmkvManager.encodeRoutingRulesets(rules)
-        }
+    override suspend fun updateRule(rule: RulesetItem): Boolean = change("rule ${rule.id}") {
+        val rules = MmkvManager.decodeRoutingRulesets() ?: return@change true
+        val index = rules.indexOfFirst { it.id == rule.id }.takeIf { it >= 0 } ?: return@change true
+        rules[index] = rule
+        MmkvManager.encodeRoutingRulesets(rules)
     }
 
-    override suspend fun moveRule(fromId: String, toId: String) {
-        change("the order of the rules") {
-            val rules = MmkvManager.decodeRoutingRulesets() ?: return@change true
-            !rules.moveItem(rules.indexOfFirst { it.id == fromId }, rules.indexOfFirst { it.id == toId }) ||
-                MmkvManager.encodeRoutingRulesets(rules)
-        }
+    override suspend fun moveRule(fromId: String, toId: String): Boolean = change("the order of the rules") {
+        val rules = MmkvManager.decodeRoutingRulesets() ?: return@change true
+        !rules.moveItem(rules.indexOfFirst { it.id == fromId }, rules.indexOfFirst { it.id == toId }) ||
+            MmkvManager.encodeRoutingRulesets(rules)
     }
+
+    // The rules the list shows have ids of their own each, see loadRules.
+    override suspend fun removeRule(id: String): Boolean = deleteRule(-1, id)
 
     /** What [write], a read, change and write of the stored rules, gives, off the main thread, a refusal logged as of [what]. */
     private suspend fun change(what: String, write: () -> Boolean): Boolean = withContext(Dispatchers.IO) {

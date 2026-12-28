@@ -71,7 +71,3 @@ Thumbs.db
 
 # Written by fetch-psiphon-servers.sh for every build beside psiphon_servers.dat (which *.dat covers).
 V2rayNG/app/src/main/assets/psiphon_servers.stamp
-
-# keep gradle wrapper
-!V2rayNG/gradle/wrapper/gradle-wrapper.jar
-!V2rayNG/gradle/wrapper/gradle-wrapper.properties

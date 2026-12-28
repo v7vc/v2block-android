@@ -56,7 +56,7 @@ private enum class UpdateOption(val setting: String, @StringRes val label: Int, 
 
 @Composable
 internal fun TvSubscriptionUpdateDialog(
-    // PattNG: suspending, to read the subscriptions as the list stored them, see SubscriptionsViewModel.storedSubscriptions.
+    // v2block: suspending, to read the subscriptions as the list stored them, see SubscriptionsViewModel.storedSubscriptions.
     getUpdatableSubscriptions: suspend () -> List<SubscriptionCache>,
     onChange: (String, Boolean) -> Unit,
     onConfirm: (List<String>) -> Unit, onDismiss: () -> Unit

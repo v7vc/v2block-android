@@ -339,7 +339,7 @@ class CoreRootServiceTest {
             val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
 
             assertTrue(elapsedMs < 2_000, "onDestroy took ${elapsedMs}ms despite 100ms timeout")
-            // PattNG: the teardown follows the setup step rather than running beside it.
+            // v2block: the teardown follows the setup step rather than running beside it.
             assertEquals(emptyList<String>(), teardownOrder)
         } finally {
             releaseCore.countDown()

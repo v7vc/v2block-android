@@ -61,7 +61,7 @@ fun MainScreen(
     val confirmRemove = uiState.confirmRemove
     val shareQRCodeBitmap = uiState.shareQRCodeBitmap
 
-    // PattNG: a move of a profile the storage refused is told once, each refusal by its number, so that one set again
+    // v2block: a move of a profile the storage refused is told once, each refusal by its number, so that one set again
     // right after the last was told is told too; the groups are shown anew, as stored.
     val context = LocalContext.current
     val failureText = stringResource(R.string.toast_failure)

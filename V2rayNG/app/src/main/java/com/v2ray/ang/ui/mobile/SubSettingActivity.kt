@@ -70,7 +70,7 @@ private enum class SubscriptionShareAction(@StringRes val labelRes: Int) {
 private data class SubscriptionDeleteTarget(val guid: String, val name: String)
 
 class SubSettingActivity : BaseComponentActivity() {
-    /** PattNG: the list, read and changed off the main thread, see [SubscriptionsViewModel]. */
+    /** v2block: the list, read and changed off the main thread, see [SubscriptionsViewModel]. */
     private val viewModel: SubscriptionsViewModel by viewModels {
         viewModelFactory {
             initializer { SubscriptionsViewModel(application, SubEditRepository()) }
@@ -84,7 +84,7 @@ class SubSettingActivity : BaseComponentActivity() {
     @Composable
     override fun ScreenContent() {
         val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-        // PattNG: a change the storage refused is told once, each refusal by its number, so that one set again right
+        // v2block: a change the storage refused is told once, each refusal by its number, so that one set again right
         // after the last was told is told too; the list shows the subscriptions as stored.
         val refusal = viewModel.refused.collectAsStateWithLifecycle().value
         val failureText = stringResource(R.string.toast_failure)
@@ -116,7 +116,7 @@ class SubSettingActivity : BaseComponentActivity() {
     }
 
     /**
-     * PattNG: what the list stores while out of sight is told to the main screen, see
+     * v2block: what the list stores while out of sight is told to the main screen, see
      * [SubscriptionsViewModel.onScreenHidden]: this runs before the main screen gets the list's result, whether the list
      * finishes itself or the system closes it, as when the notification brings the main screen up.
      */
@@ -146,7 +146,7 @@ fun SubSettingScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
-    // PattNG: read off the main thread with the subscriptions, see SubscriptionsViewModel.reload.
+    // v2block: read off the main thread with the subscriptions, see SubscriptionsViewModel.reload.
     val confirmRemove by viewModel.confirmRemove.collectAsStateWithLifecycle()
 
     var shareTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -154,7 +154,7 @@ fun SubSettingScreen(
 
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        // PattNG: by the keys of the subscriptions, which the rows are keyed by, not by their positions.
+        // v2block: by the keys of the subscriptions, which the rows are keyed by, not by their positions.
         viewModel.moveById(from.key as? String ?: return@rememberReorderableLazyListState, to.key as? String ?: return@rememberReorderableLazyListState)
     }
 

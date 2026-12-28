@@ -26,6 +26,7 @@ import com.v2ray.ang.fmt.V2rayNFmt
 import com.v2ray.ang.fmt.VlessFmt
 import com.v2ray.ang.fmt.VmessFmt
 import com.v2ray.ang.fmt.WireguardFmt
+import com.v2ray.ang.util.Base64Util
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
@@ -191,7 +192,7 @@ object AngConfigManager {
      */
     fun importBatchConfig(server: String?, subid: String, append: Boolean): Pair<Int, Int> {
         return try {
-            var count = parseBatchConfig(Utils.decode(server), subid, append)
+            var count = parseBatchConfig(Base64Util.decode(server), subid, append)
             if (count <= 0) {
                 count = parseBatchConfig(server, subid, append)
             }
@@ -201,7 +202,7 @@ object AngConfigManager {
 
             var countSub = parseBatchSubscription(server)
             if (countSub <= 0) {
-                countSub = parseBatchSubscription(Utils.decode(server))
+                countSub = parseBatchSubscription(Base64Util.decode(server))
             }
             if (countSub > 0) {
                 updateConfigViaSubAll()
@@ -276,7 +277,7 @@ object AngConfigManager {
 
             val v2raynConfigs = V2rayNFmt.parse(v2raynLines, subid)
             val allConfigs = v2raynConfigs + configs
-            // PattNG: WebSocket and HTTPUpgrade connect only with alpn http/1.1 or none, which shared links often lack
+            // v2block: WebSocket and HTTPUpgrade connect only with alpn http/1.1 or none, which shared links often lack
             allConfigs.forEach(TlsSettingsCheck::fixImportedAlpn)
 
             if (allConfigs.isNotEmpty()) {
@@ -300,7 +301,7 @@ object AngConfigManager {
      * Commits parsed profiles before removing the profiles they replace.
      *
      * @param configs The parsed profiles to save.
-     * @param subid The subscription ID.
+     * @param subid The subscription ID; blank for an import without a subscription, which replaces nothing.
      * @param append Whether to append to the existing server list.
      */
     private fun commitProfiles(
@@ -321,7 +322,8 @@ object AngConfigManager {
             profiles = keyToProfile,
             rawConfigs = rawConfigs,
             subscriptionId = subid,
-            append = append,
+            // A blank subid stores into the default group, whose profiles no subscription can restore.
+            append = append || subid.isBlank(),
         )
     }
 
@@ -585,7 +587,7 @@ object AngConfigManager {
                 it.subscription.lastUpdated = System.currentTimeMillis()
                 // Replaced on every successful update so the box disappears if the panel stops sending the headers.
                 it.subscription.usageInfo = usageInfo
-                // PattNG: the time and the usage info go onto the subscription as stored now, which keeps what an edit
+                // v2block: the time and the usage info go onto the subscription as stored now, which keeps what an edit
                 // wrote during the download; one removed meanwhile is not listed again, and the profiles just stored for
                 // it go with it.
                 if (!MmkvManager.finishSubscriptionUpdate(it.guid, it.subscription.lastUpdated, it.subscription.usageInfo)) {
@@ -613,7 +615,7 @@ object AngConfigManager {
      * @param subId The subscription ID.
      */
     fun removeInvalidServer(subId: String) {
-        // PattNG: among the profiles listed under the profile index lock, so that a profile an update stored, or a delete
+        // v2block: among the profiles listed under the profile index lock, so that a profile an update stored, or a delete
         // of the subscription removed, meanwhile, is not undone, by their results under the lock of the test results, so
         // that a test passing one meanwhile keeps it; a refusal is logged there.
         MmkvManager.tryRemoveFailedServers(subId)
@@ -625,7 +627,7 @@ object AngConfigManager {
      * @param subId The subscription ID.
      */
     fun sortByTestResultsForSub(subId: String) {
-        // PattNG: the list as stored under the profile index lock, so that a profile an update stored, or a delete of the
+        // v2block: the list as stored under the profile index lock, so that a profile an update stored, or a delete of the
         // subscription removed, meanwhile, is not undone; a refusal is logged there.
         MmkvManager.trySortServerList(subId) { guid ->
             val delay = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
@@ -642,7 +644,7 @@ object AngConfigManager {
      * @return The number of configurations parsed.
      */
     private fun parseConfigViaSub(server: String?, subid: String, append: Boolean): Int {
-        var count = parseBatchConfig(Utils.decode(server), subid, append)
+        var count = parseBatchConfig(Base64Util.decode(server), subid, append)
         if (count <= 0) {
             count = parseBatchConfig(server, subid, append)
         }
@@ -669,7 +671,7 @@ object AngConfigManager {
         val subItem = SubscriptionItem()
         subItem.remarks = uri.fragment ?: "import sub"
         subItem.url = url
-        // PattNG: stored and listed in one hold of the profile index lock, checked; a refusal is logged there.
+        // v2block: stored and listed in one hold of the profile index lock, checked; a refusal is logged there.
         return if (MmkvManager.tryEncodeSubscription("", subItem) != null) 1 else 0
     }
 

@@ -164,15 +164,15 @@ class FieldPresetsTest {
     fun theDialModeFieldsOfferTheGivenDialModesUnderTheirNames() {
         val names = AppResources.stringArray("dial_mode_preset_names")
         val values = AppResources.stringArray("dial_mode_preset_values").map(::readPlain)
-        assertEquals(listOf("oob"), names)
-        assertEquals(listOf("oob.0"), values)
+        assertEquals(listOf("oob.0", "oob.0,0", "ttl.10", "Decoy222.auto.chatgpt.com"), names)
+        assertEquals(listOf("oob.0", "oob.0,0", "ttl.10", "Decoy222.auto.chatgpt.com"), values)
         val listed = FieldPresets(values, Match.EXACT)
         values.forEachIndexed { index, value -> assertEquals(index, listed.indexOf(value)) }
     }
 
     @Test
     fun theCurvePreferencesFieldOffersNoneThenTheThreeLists() {
-        // PattNG: not a preset field but a dropdown of a few lists, as alpn's is; PattN's Global.CurvePreferences is the same.
+        // v2block: not a preset field but a dropdown of a few lists, as alpn's is; v2block's Global.CurvePreferences is the same.
         assertEquals(listOf("", "X25519MLKEM768", "X25519", "X25519MLKEM768,X25519"), AppResources.stringArray("curve_preferences"))
     }
 

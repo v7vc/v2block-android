@@ -20,6 +20,7 @@ import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastSuccess
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.helper.QRCodeScanContract
 import com.v2ray.ang.ui.mobile.AboutActivity
 import com.v2ray.ang.ui.mobile.BackupActivity
 import com.v2ray.ang.ui.mobile.CheckUpdateActivity
@@ -53,11 +54,11 @@ import com.v2ray.ang.vm.MainViewModel
 
 open class MainActivity : HelperBaseComponentActivity() {
 
-    /** PattNG: whether this screen hands over to the TV screen, see [televisionDestination]. */
+    /** v2block: whether this screen hands over to the TV screen, see [televisionDestination]. */
     private var forwardingToTv = false
 
     /**
-     * PattNG: the TV screen, when the phone's main screen opens on a TV, as from the notification, after an import or
+     * v2block: the TV screen, when the phone's main screen opens on a TV, as from the notification, after an import or
      * from the scanner shortcut (upstream opens it from the TV launcher alone), with the intent's extras, so that an
      * import's refresh (EXTRA_REFRESH_AFTER_IMPORT) reaches it too; null on other devices, and for [TvMainActivity].
      */
@@ -69,6 +70,10 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     protected val mainViewModel: MainViewModel by viewModels {
         MainViewModel.Factory(application)
+    }
+
+    private val qrScanner = registerForActivityResult(QRCodeScanContract()) { text ->
+        if (text != null) mainViewModel.onAction(MainAction.ImportBatchConfig(text))
     }
 
     private val requestVpnPermission =
@@ -94,7 +99,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             if (restartService || selectedProfileSaved) LauncherManager.restartService(this)
         }
 
-    private val settingsActivityLauncher =
+    protected val settingsActivityLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             val restartService = SettingsChangeManager.consumeRestartService()
             val refreshGroups = SettingsChangeManager.consumeSetupGroupTab()
@@ -157,7 +162,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         when (action) {
             MainAction.ToggleService -> handleFabAction()
             MainAction.TestCurrentServer -> handleLayoutTestClick()
-            MainAction.ImportQRcode -> importQRcode()
+            MainAction.ImportQRcode -> qrScanner.launch(Unit)
             MainAction.ImportConfigLocal -> importConfigLocal()
             is MainAction.ImportManually -> importManually(action.type)
             MainAction.RestartService -> LauncherManager.restartServiceOrStart(this, ::requestServiceStart)
@@ -175,7 +180,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         }
     }
 
-    /** PattNG: puts a donation address on the clipboard just as the Donate dialog shows it. */
+    /** v2block: puts a donation address on the clipboard just as the Donate dialog shows it. */
     private fun copyDonationAddress(address: String) {
         Utils.setClipboard(this, address)
         toastSuccess(R.string.toast_success)
@@ -259,14 +264,6 @@ open class MainActivity : HelperBaseComponentActivity() {
             putExtra("subscriptionId", mainViewModel.uiState.value.selectedGroupId)
         }
         profileEditorLauncher.launch(intent)
-    }
-
-    private fun importQRcode() {
-        launchQRCodeScanner { scanResult ->
-            if (scanResult != null) {
-                mainViewModel.onAction(MainAction.ImportBatchConfig(scanResult))
-            }
-        }
     }
 
     private fun importConfigLocal() {

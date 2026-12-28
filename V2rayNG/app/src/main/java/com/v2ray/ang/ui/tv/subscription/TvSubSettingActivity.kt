@@ -33,7 +33,7 @@ class TvSubSettingActivity : BaseComponentActivity() {
         reload()
     }
 
-    /** PattNG: what the list stores while out of sight is told to the main screen, see [SubscriptionsViewModel.onScreenHidden]. */
+    /** v2block: what the list stores while out of sight is told to the main screen, see [SubscriptionsViewModel.onScreenHidden]. */
     override fun onPause() {
         subscriptions.onScreenHidden()
         super.onPause()
@@ -41,7 +41,7 @@ class TvSubSettingActivity : BaseComponentActivity() {
 
     @Composable
     override fun ScreenContent() {
-        // PattNG: a change the storage refused is told once, each refusal by its number, so that one set again right
+        // v2block: a change the storage refused is told once, each refusal by its number, so that one set again right
         // after the last was told is told too; the list shows the subscriptions as stored.
         val refusal = subscriptions.refused.collectAsStateWithLifecycle().value
         val failureText = stringResource(R.string.toast_failure)
@@ -76,14 +76,14 @@ class TvSubSettingActivity : BaseComponentActivity() {
         }
     }
 
-    /** PattNG: as the list stored them, once what it asked to store before is stored. */
+    /** v2block: as the list stored them, once what it asked to store before is stored. */
     private suspend fun getUpdatableSubscriptions() = updates.getUpdatableSubscriptions(subscriptions::storedSubscriptions)
 
     private fun updateSubscriptions(subId: String?) {
         val updater = updates
         val list = subscriptions
         if (!updater.isLoading.value) {
-            // PattNG: the update VM shows its progress through onLoadingStateChanged, and reads the list as stored.
+            // v2block: the update VM shows its progress through onLoadingStateChanged, and reads the list as stored.
             updater.updateSubscriptionsOnly(subId, onLoadingStateChanged = updater::setLoading,
                 onUpdated = { list.reloadInBackground() }, storedSubscriptions = list::storedSubscriptions)
         }

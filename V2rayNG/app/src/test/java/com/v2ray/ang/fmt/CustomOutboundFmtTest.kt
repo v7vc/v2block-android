@@ -47,7 +47,7 @@ class CustomOutboundFmtTest {
         assertTrue(rawOutbound.contains(""""tag": "${AppConfig.TAG_PROXY}""""))
     }
 
-    // PattNG: a custom outbound is stored as written, and goes into the configuration as written, with what the app
+    // v2block: a custom outbound is stored as written, and goes into the configuration as written, with what the app
     // changed on its outbound.
     private fun json(text: String): JsonObject = JsonParser.parseString(text).asJsonObject
 

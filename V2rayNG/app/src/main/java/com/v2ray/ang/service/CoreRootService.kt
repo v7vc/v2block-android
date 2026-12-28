@@ -128,7 +128,7 @@ internal class RootServiceLifecycle(
                 return Service.START_STICKY
             }
 
-            // PattNG: whether the core runs already is asked in runSetup, once the setup's turn on the lane has come.
+            // v2block: whether the core runs already is asked in runSetup, once the setup's turn on the lane has come.
             setupJob = serviceScope.launch {
                 runSetup()
             }
@@ -163,7 +163,7 @@ internal class RootServiceLifecycle(
         if (setupEnded) {
             tearDownOnce()
         } else {
-            // PattNG: a teardown now would run beside the setup step. A core that comes up after it stays running,
+            // v2block: a teardown now would run beside the setup step. A core that comes up after it stays running,
             // and the next start takes it for one that runs and installs no rules, so traffic bypasses the proxy;
             // rules that go in after it send traffic to a core that is gone. The teardown follows the step instead.
             logWarn("StartCore-Root: setup still running after $teardownTimeoutMs ms, tearing down once it ends")
@@ -184,7 +184,7 @@ internal class RootServiceLifecycle(
     }
 
     /**
-     * PattNG: the teardown of a setup that outlived the wait of [onDestroy], on the lane once the setup is over. It
+     * v2block: the teardown of a setup that outlived the wait of [onDestroy], on the lane once the setup is over. It
      * holds the lane until the core is gone: the core stops in the background, and the setup of the next instance,
      * next on the lane, would find it still running and set up nothing.
      */
@@ -203,7 +203,7 @@ internal class RootServiceLifecycle(
                 return
             }
 
-            // PattNG: asked here rather than in onStartCommand. Until the lane runs this setup, the instance before may
+            // v2block: asked here rather than in onStartCommand. Until the lane runs this setup, the instance before may
             // still have a late teardown due, and its core, about to stop, would pass for one that runs.
             if (isCoreRunning()) {
                 logInfo("StartCore-Root: Core is already running")
@@ -247,13 +247,13 @@ internal class RootServiceLifecycle(
         internal const val SETUP_TEARDOWN_TIMEOUT_MS = 10_000L
 
         /**
-         * PattNG: one lane for the setups and the late teardowns of every instance, run in the order they come. The
+         * v2block: one lane for the setups and the late teardowns of every instance, run in the order they come. The
          * next start creates the service again, and its setup must not run before, or beside, the setup and the
          * teardown of the instance before.
          */
         internal val SETUP_LANE: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 
-        /** PattNG: how long a late teardown waits for the core to stop. */
+        /** v2block: how long a late teardown waits for the core to stop. */
         private const val CORE_STOP_WAIT_MS = 10_000L
         private const val CORE_STOP_POLL_MS = 50L
     }

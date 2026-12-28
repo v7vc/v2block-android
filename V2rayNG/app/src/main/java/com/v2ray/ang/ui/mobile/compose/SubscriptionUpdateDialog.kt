@@ -93,17 +93,17 @@ fun SubscriptionUpdateDialog(
     updateViewModel: SubscriptionUpdateViewModel = viewModel(),
     onLoadingStateChanged: ((Boolean) -> Unit)? = null,
     onUpdated: () -> Unit = {},
-    // PattNG: how the dialog reads the subscriptions as stored, see SubscriptionUpdateViewModel.loadUpdatableSubscriptions.
+    // v2block: how the dialog reads the subscriptions as stored, see SubscriptionUpdateViewModel.loadUpdatableSubscriptions.
     storedSubscriptions: (suspend () -> List<SubscriptionCache>)? = null,
     onDismiss: () -> Unit
 ) {
-    // PattNG: the options and the subscriptions are read off the main thread as the dialog opens, which it shows once
+    // v2block: the options and the subscriptions are read off the main thread as the dialog opens, which it shows once
     // they are, and the options stored so.
     LaunchedEffect(Unit) {
         updateViewModel.loadUpdateOptions()
         updateViewModel.loadUpdatableSubscriptions(storedSubscriptions)
     }
-    // PattNG: an option change the storage refused is told once, each refusal by its number; the dialog shows the options
+    // v2block: an option change the storage refused is told once, each refusal by its number; the dialog shows the options
     // as stored.
     val context = LocalContext.current
     val failureText = stringResource(R.string.toast_failure)

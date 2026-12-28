@@ -50,7 +50,7 @@ object SettingsManager {
      * @param context The application context.
      */
     private fun initRoutingRulesets(context: Context) {
-        // PattNG: one change of the stored rules at a time, see changeRoutingRulesets.
+        // v2block: one change of the stored rules at a time, see changeRoutingRulesets.
         changeRoutingRulesets {
             val exist = MmkvManager.decodeRoutingRulesets()
             if (exist.isNullOrEmpty()) {
@@ -79,60 +79,61 @@ object SettingsManager {
      * Reset routing rulesets from presets.
      * @param context The application context.
      * @param type The routing preset type.
+     * @return The saved rules, including locked entries, or null on failure.
      */
-    fun resetRoutingRulesetsFromPresets(context: Context, type: RoutingType): Boolean {
-        val rulesetList = getPresetRoutingRulesets(context, type) ?: return false
+    fun resetRoutingRulesetsFromPresets(context: Context, type: RoutingType): List<RulesetItem>? {
+        val rulesetList = getPresetRoutingRulesets(context, type) ?: return null
         return resetRoutingRulesetsCommon(rulesetList)
     }
 
     /**
      * Reset routing rulesets.
      * @param content The content of the rulesets.
-     * @return True if successful, false otherwise.
+     * @return The saved rules, including locked entries, or null on failure.
      */
-    fun resetRoutingRulesets(content: String?): Boolean {
+    fun resetRoutingRulesets(content: String?): List<RulesetItem>? {
         if (content.isNullOrEmpty()) {
-            return false
+            return null
         }
 
         try {
             val rulesetList = JsonUtil.fromJsonSafe(content, Array<RulesetItem>::class.java)?.toMutableList()
             if (rulesetList.isNullOrEmpty()) {
-                return false
+                return null
             }
 
             return resetRoutingRulesetsCommon(rulesetList)
         } catch (e: Exception) {
             LogUtil.e(ANG_PACKAGE, "Failed to reset routing rulesets", e)
-            return false
+            return null
         }
     }
 
     /**
      * Common method to reset routing rulesets.
      * @param rulesetList The list of rulesets.
-     * @return PattNG: whether the storage took them; a refusal is logged.
+     * @return v2block: the rulesets the storage took, or null when it refused them, which is logged.
      */
-    private fun resetRoutingRulesetsCommon(rulesetList: MutableList<RulesetItem>): Boolean {
+    private fun resetRoutingRulesetsCommon(rulesetList: MutableList<RulesetItem>): List<RulesetItem>? {
         val stored = changeRoutingRulesets {
-            MmkvManager.encodeRoutingRulesets(rulesetsAfterImport(MmkvManager.decodeRoutingRulesets(), rulesetList))
+            rulesetsAfterImport(MmkvManager.decodeRoutingRulesets(), rulesetList).takeIf { MmkvManager.encodeRoutingRulesets(it) }
         }
-        if (!stored) LogUtil.e(AppConfig.TAG, "SettingsManager: the storage refused the imported routing rulesets")
+        if (stored == null) LogUtil.e(AppConfig.TAG, "SettingsManager: the storage refused the imported routing rulesets")
         return stored
     }
 
-    /** PattNG: what every read, change and write of the stored routing rulesets holds, see [changeRoutingRulesets]. */
+    /** v2block: what every read, change and write of the stored routing rulesets holds, see [changeRoutingRulesets]. */
     private val routingRulesetsLock = Any()
 
     /**
-     * PattNG: runs [change], a read of the stored routing rulesets, its change and its write, while no other runs, so
+     * v2block: runs [change], a read of the stored routing rulesets, its change and its write, while no other runs, so
      * that none writes back a list another changed meanwhile: an import, the routing list, the editor of a rule.
      */
     internal fun <T> changeRoutingRulesets(change: () -> T): T = synchronized(routingRulesetsLock) { change() }
 
     /**
      * The rulesets an import of [imported] leaves: the locked ones of [stored] first, kept as they are, then [imported].
-     * PattNG: but for the copy of a locked one, which an export of it brings back with its id: the routing list tells its
+     * v2block: but for the copy of a locked one, which an export of it brings back with its id: the routing list tells its
      * rules apart by their ids, and two with one id would make it fail to show. Each gets an id of its own besides, see
      * [rulesetsWithOwnIds], a locked one without an id as well.
      */
@@ -148,7 +149,7 @@ object SettingsManager {
     }
 
     /**
-     * PattNG: [rulesets] with an id of their own each, which the routing list tells them apart by: one that repeats whole
+     * v2block: [rulesets] with an id of their own each, which the routing list tells them apart by: one that repeats whole
      * a ruleset before it, the id it came with included, goes, as the copies of a locked one an import stored before it
      * was left out; one with the id of a ruleset before it and other content gets a new id from [newId], as does one
      * without an id. Null when each has its own already.
@@ -181,7 +182,7 @@ object SettingsManager {
         return result.takeIf { changed }
     }
 
-    /** PattNG: a new id for a routing ruleset, as the routing editor gives one. */
+    /** v2block: a new id for a routing ruleset, as the routing editor gives one. */
     private fun newRulesetId(): String = UUID.randomUUID().toString()
 
     /**
@@ -250,14 +251,14 @@ object SettingsManager {
         if (config.configType == EConfigType.CUSTOM) {
             val raw = MmkvManager.decodeServerRaw(guid) ?: return false
             val v2rayConfig = JsonUtil.fromJsonSafe(raw, V2rayConfig::class.java)
-            val exist = v2rayConfig?.routing?.rules?.filter { it.outboundTag == TAG_DIRECT }?.any {
+            val exist = v2rayConfig?.routing?.rules?.filter { it.process.isNullOrEmpty() && it.outboundTag == TAG_DIRECT }?.any {
                 it.domain?.contains(GEOSITE_PRIVATE) == true || it.ip?.contains(GEOIP_PRIVATE) == true
             }
             return exist == true
         }
 
         val rulesetItems = MmkvManager.decodeRoutingRulesets()
-        val exist = rulesetItems?.filter { it.enabled && it.outboundTag == TAG_DIRECT }?.any {
+        val exist = rulesetItems?.filter { it.appliesToAllApps && it.outboundTag == TAG_DIRECT }?.any {
             it.domain?.contains(GEOSITE_PRIVATE) == true || it.ip?.contains(GEOIP_PRIVATE) == true
         }
         return exist == true
@@ -279,7 +280,7 @@ object SettingsManager {
     }
 
     /**
-     * PattNG: what [remarks] finds among the profiles [takes] accepts, each with its guid, see [ByName]. Unlike
+     * v2block: what [remarks] finds among the profiles [takes] accepts, each with its guid, see [ByName]. Unlike
      * [getProfileEntryViaRemarks], which takes the first profile of any kind, it tells a name no profile has from one
      * several have, as the hops of a proxy chain and the exit-node of an Aether core are named.
      */
@@ -289,7 +290,7 @@ object SettingsManager {
             decodeAllServerList().asSequence().mapNotNull { guid -> decodeServerConfig(guid)?.let { ProfileEntry(guid, it) } }.filter { takes(it.profile) }
         ) { it.profile.remarks }
 
-    /** PattNG: what [remarks] finds among the profiles [takes] accepts, see [findProfileEntryViaRemarks]. */
+    /** v2block: what [remarks] finds among the profiles [takes] accepts, see [findProfileEntryViaRemarks]. */
     fun findServerViaRemarks(remarks: String?, takes: (ProfileItem) -> Boolean): ByName<ProfileItem> =
         findProfileEntryViaRemarks(remarks, takes).map { it.profile }
 
@@ -308,7 +309,7 @@ object SettingsManager {
     }
 
     /**
-     * PattNG: removes the subscription [subid] names with its profiles, its updates stopped first, and, when none is
+     * v2block: removes the subscription [subid] names with its profiles, its updates stopped first, and, when none is
      * left, creates the default subscription, which keeps the profiles of no subscription. Tells whether the storage took
      * it, see [MmkvManager.tryRemoveSubscription]: refused, the subscription stays as it was, its updates scheduled again.
      * A default subscription the storage refused is logged.
@@ -376,7 +377,7 @@ object SettingsManager {
     }
 
     /**
-     * PattNG: the loopback port every Aether core listens on, whatever its profile, as every profile
+     * v2block: the loopback port every Aether core listens on, whatever its profile, as every profile
      * shares the local proxy port; the app runs one core at a time. The three ports after it go to
      * Tor and Psiphon and to the inbound the core dials out through. A value that is no such port
      * gives way to the default, see AetherCoreManager.listenPortOf.
@@ -526,7 +527,7 @@ object SettingsManager {
     }
 
     /**
-     * PattNG: the VPN MTU [stored] holds, spaces and line breaks around it aside, as the settings dialog takes several
+     * v2block: the VPN MTU [stored] holds, spaces and line breaks around it aside, as the settings dialog takes several
      * lines and Enter after the number stores a line break with it; or AppConfig.VPN_MTU when it is not a whole
      * number above 0, see [getVpnMtu]: VpnService.Builder.setMtu refuses 0 and less with an exception, and the VPN
      * would not start.
@@ -540,7 +541,7 @@ object SettingsManager {
      * @return True if HEV TUN is used, false otherwise.
      */
     fun isUsingHevTun(): Boolean {
-        // PattNG: Xray-core's own TUN is the default
+        // v2block: Xray-core's own TUN is the default
         return MmkvManager.decodeSettingsBool(AppConfig.PREF_USE_HEV_TUNNEL, false)
     }
 
@@ -637,8 +638,6 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_DELAY_TEST_URL, AppConfig.DELAY_TEST_URL)
         ensureDefaultValue(AppConfig.PREF_IP_API_URL, AppConfig.IP_API_URL)
         ensureDefaultValue(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT, AppConfig.HEVTUN_RW_TIMEOUT)
-        ensureDefaultValue(AppConfig.PREF_MUX_CONCURRENCY, "8")
-        ensureDefaultValue(AppConfig.PREF_MUX_XUDP_CONCURRENCY, AppConfig.DEFAULT_MUX_XUDP_CONCURRENCY)
         ensureDefaultValue(AppConfig.PREF_HYSTERIA_PORT_HOPPING_INTERVAL, "30")
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL, AppConfig.OBSERVATORY_LEAST_PING_INTERVAL)
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_INTERVAL, AppConfig.OBSERVATORY_LEAST_LOAD_INTERVAL)
@@ -689,7 +688,7 @@ object SettingsManager {
 
         for (guid in serverList) {
             val profile = decodeServerConfig(guid) ?: continue
-            // PattNG: read as PattNG wrote the names there, a comma inside a name escaped, see ProfileItem.moveLegacyProxyChain
+            // v2block: read as v2block wrote the names there, a comma inside a name escaped, see ProfileItem.moveLegacyProxyChain
             if (profile.moveLegacyProxyChain()) {
                 MmkvManager.encodeServerConfig(guid, profile)
             }
@@ -699,7 +698,7 @@ object SettingsManager {
     }
 
     /**
-     * PattNG: moves the geo files source of Chocolate4U/Iran-v2ray-rules, which the Asset files screen saves once it
+     * v2block: moves the geo files source of Chocolate4U/Iran-v2ray-rules, which the Asset files screen saves once it
      * is picked there, to FDeghy's fork of it, which took its place in AppConfig.GEO_FILES_SOURCES. Left as it was,
      * the screen would show the first source of the list as picked while the geo files still came from Chocolate4U's.
      * Any other source stays. Without a flag, so that a backup restored later moves as well.
@@ -709,7 +708,7 @@ object SettingsManager {
         MmkvManager.encodeSettings(AppConfig.PREF_GEO_FILES_SOURCES, moved)
     }
 
-    /** PattNG: the source a saved geo files source [stored] moves to, see [migrateGeoFilesSource]; null if it stays. */
+    /** v2block: the source a saved geo files source [stored] moves to, see [migrateGeoFilesSource]; null if it stays. */
     internal fun movedGeoFilesSource(stored: String?): String? =
         if (stored == "Chocolate4U/Iran-v2ray-rules") "FDeghy/Iran-v2ray-rules" else null
 
@@ -773,7 +772,7 @@ object SettingsManager {
             val defaultSub = SubscriptionItem(
                 remarks = "Default",
             )
-            // PattNG: stored and listed first in one hold of the profile index lock, checked; a refusal is logged there.
+            // v2block: stored and listed first in one hold of the profile index lock, checked; a refusal is logged there.
             MmkvManager.tryEncodeSubscription(DEFAULT_SUBSCRIPTION_ID, defaultSub, listFirst = true)
         }
     }

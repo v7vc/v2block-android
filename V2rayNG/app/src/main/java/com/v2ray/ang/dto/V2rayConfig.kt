@@ -74,7 +74,6 @@ data class V2rayConfig(
         var settings: OutSettingsBean? = null,
         var streamSettings: StreamSettingsBean? = null,
         val sendThrough: String? = null,
-        var mux: MuxBean? = MuxBean(false),
         var targetStrategy: String? = null
     ) {
         data class OutSettingsBean(
@@ -107,11 +106,37 @@ data class V2rayConfig(
             var reserved: List<Int>? = null,
             var mtu: Int? = null,
             var remoteDNS: List<String>? = null,
+            var multiplex: MuxBean? = null,
+            /*Freedom*/
+            var firewall: List<FreedomFirewallBean>? = null,
         ) {
+            data class FreedomFirewallBean(
+                var action: String? = null,
+                var network: Any? = null,
+                var port: Any? = null,
+                var ip: List<String>? = null,
+                var delay: Any? = null,
+                var logLevel: String? = null,
+                var reply: ReplyBean? = null,
+            ) {
+                data class ReplyBean(
+                    var type: String = "none",
+                    var customResponseData: String? = null,
+                )
+            }
+
             data class WireGuardBean(
                 var publicKey: String = "",
                 var preSharedKey: String? = null,
                 var endpoint: String = ""
+            )
+
+            data class MuxBean(
+                var maxInnerConns: Int? = null,
+                var xudpMaxInnerConns: Int? = null,
+                var xudpProxyUDP443: String? = null,
+                var maxReuseTimes: Int? = null,
+                var xudpMaxReuseTimes: Int? = null,
             )
         }
 
@@ -214,7 +239,7 @@ data class V2rayConfig(
                 var addressPortStrategy: String? = null,
                 var happyEyeballs: HappyEyeballsBean? = null,
                 var dialMode: String? = null,
-                // PattNG: milliseconds, after dialMode (TcpUserTimeoutRule)
+                // v2block: milliseconds, after dialMode (TcpUserTimeoutRule)
                 var tcpUserTimeout: Int? = null,
             )
 
@@ -233,7 +258,7 @@ data class V2rayConfig(
                 val maxVersion: String? = null,
                 val preferServerCipherSuites: Boolean? = null,
                 val cipherSuites: String? = null,
-                // PattNG: curvePreferences and enableSessionResumption follow cipherSuites, as in the editor and the links
+                // v2block: curvePreferences and enableSessionResumption follow cipherSuites, as in the editor and the links
                 val curvePreferences: List<String>? = null,
                 val enableSessionResumption: Boolean? = null,
                 val fingerprint: String? = null,
@@ -241,7 +266,7 @@ data class V2rayConfig(
                 val disableSystemRoot: Boolean? = null,
                 var echConfigList: String? = null,
                 var echSockopt: SockoptBean? = null,
-                // PattNG: the profile's ECH outbound as written, which EchOutbound.serialize checks, links and
+                // v2block: the profile's ECH outbound as written, which EchOutbound.serialize checks, links and
                 // appends; never serialized
                 @Transient var echOutbound: String? = null,
                 var verifyPeerCertByName: String? = null,
@@ -374,15 +399,8 @@ data class V2rayConfig(
             }
         }
 
-        data class MuxBean(
-            var enabled: Boolean,
-            var concurrency: Int? = null,
-            var xudpConcurrency: Int? = null,
-            var xudpProxyUDP443: String? = null,
-        )
-
         /**
-         * PattNG: the JSON of a custom outbound, as its profile stores it, that this outbound was read from. It goes
+         * v2block: the JSON of a custom outbound, as its profile stores it, that this outbound was read from. It goes
          * into the configuration in place of this outbound's JSON, with what the app changed on this outbound, see
          * CustomOutboundFmt.asWritten. Never serialized.
          */

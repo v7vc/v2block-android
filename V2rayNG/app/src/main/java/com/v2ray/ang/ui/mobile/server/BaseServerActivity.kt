@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.AppConfig.REALITY
 import com.v2ray.ang.AppConfig.TLS
 import com.v2ray.ang.R
@@ -61,7 +62,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
 
     protected abstract val serverConfigType: EConfigType
 
-    /** PattNG: the save and the delete, which outlive this activity when it is recreated, see [ServerViewModel]. */
+    /** v2block: the save and the delete, which outlive this activity when it is recreated, see [ServerViewModel]. */
     protected val viewModel: ServerViewModel by viewModels {
         viewModelFactory {
             initializer {
@@ -76,7 +77,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
     protected val subscriptionId by lazy { intent.getStringExtra("subscriptionId") }
 
     /**
-     * The profile the screen opened on. PattNG: read off the main thread by the view model, see
+     * The profile the screen opened on. v2block: read off the main thread by the view model, see
      * [ServerViewModel.opened]; the screen shows its form, which reads this, only once it is.
      */
     protected val initialConfig: ProfileItem
@@ -91,19 +92,19 @@ abstract class BaseServerActivity : BaseComponentActivity() {
         }
     }
 
-    /** PattNG: the form once the profile it opens on is read, see [initialConfig]; until then, that the screen waits. */
+    /** v2block: the form once the profile it opens on is read, see [initialConfig]; until then, that the screen waits. */
     @Composable
     final override fun ScreenContent() {
         val opened by viewModel.opened.collectAsStateWithLifecycle()
         if (opened == null) EditorLoading(serverConfigType.toString()) { finish() } else EditorContent()
     }
 
-    /** PattNG: the screen's form, shown once the profile it opened on is read, see [initialConfig]. */
+    /** v2block: the screen's form, shown once the profile it opened on is read, see [initialConfig]. */
     @Composable
     protected abstract fun EditorContent()
 
     /**
-     * PattNG: the screen closes only once the save or the delete that runs has written, telling the screen it returns
+     * v2block: the screen closes only once the save or the delete that runs has written, telling the screen it returns
      * to what it did, see [com.v2ray.ang.vm.EditorViewModel.leaveScreen].
      */
     override fun finish() {
@@ -138,7 +139,13 @@ abstract class BaseServerActivity : BaseComponentActivity() {
         val alpnOptions: List<String>,
         val curvePreferencesOptions: List<String>,
         val browserDialerOptions: List<String>
-    )
+    ) {
+        fun headerOptionsFor(network: String): List<String>? = when (network) {
+            NetworkType.TCP.type -> tcpHeaderOptions
+            NetworkType.KCP.type -> kcpHeaderOptions
+            else -> null
+        }
+    }
 
     @Composable
     protected fun CommonBasicFields(
@@ -168,6 +175,54 @@ abstract class BaseServerActivity : BaseComponentActivity() {
     }
 
     @Composable
+    protected fun CommonMuxFields(
+        state: ServerUiState
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSwitchItem(
+                title = stringResource(R.string.server_lab_mux_enabled),
+                summary = stringResource(R.string.server_lab_summary_mux_enabled),
+                checked = state.muxEnabled,
+                onCheckedChange = { state.muxEnabled = it }
+            )
+            if (state.muxEnabled) {
+                FormTextField(
+                    label = stringResource(R.string.server_lab_mux_max_inner_conns),
+                    value = state.muxMaxInnerConns?.toString().orEmpty(),
+                    onValueChange = { state.muxMaxInnerConns = it.toIntOrNull() },
+                    keyboardType = KeyboardType.Number,
+                    placeholder = AppConfig.DEFAULT_MUX_MAX_INNER_CONNS
+                )
+                FormTextField(
+                    label = stringResource(R.string.server_lab_mux_max_reuse_times),
+                    value = state.muxMaxReuseTimes?.toString().orEmpty(),
+                    onValueChange = { state.muxMaxReuseTimes = it.toIntOrNull() },
+                    keyboardType = KeyboardType.Number
+                )
+                FormTextField(
+                    label = stringResource(R.string.server_lab_mux_xudp_max_inner_conns),
+                    value = state.muxXudpMaxInnerConns?.toString().orEmpty(),
+                    onValueChange = { state.muxXudpMaxInnerConns = it.toIntOrNull() },
+                    keyboardType = KeyboardType.Number,
+                    placeholder = AppConfig.DEFAULT_MUX_XUDP_MAX_INNER_CONNS
+                )
+                FormTextField(
+                    label = stringResource(R.string.server_lab_mux_xudp_max_reuse_times),
+                    value = state.muxXudpMaxReuseTimes?.toString().orEmpty(),
+                    onValueChange = { state.muxXudpMaxReuseTimes = it.toIntOrNull() },
+                    keyboardType = KeyboardType.Number
+                )
+                FormDropdownField(
+                    stringResource(R.string.server_lab_mux_xudp_proxy_udp443),
+                    state.muxXudpProxyUDP443,
+                    listOf("reject", "allow", "skip"),
+                    { state.muxXudpProxyUDP443 = it }
+                )
+            }
+        }
+    }
+
+    @Composable
     protected fun CommonNetworkFields(
         state: ServerUiState,
         options: FieldOptions
@@ -177,16 +232,20 @@ abstract class BaseServerActivity : BaseComponentActivity() {
                 stringResource(R.string.server_lab_network),
                 state.network,
                 options.networkOptions,
-                { state.network = it }
+                { network ->
+                    if (network != state.network) {
+                        val headers = options.headerOptionsFor(network)
+                        if (headers != null && state.headerType !in headers) state.headerType = "none"
+                        state.network = network
+                    }
+                }
             )
 
             val headerOptions = when (state.network) {
-                NetworkType.TCP.type -> options.tcpHeaderOptions
-                NetworkType.KCP.type -> options.kcpHeaderOptions
                 NetworkType.GRPC.type -> options.grpcModeOptions
                 NetworkType.XHTTP.type -> options.xhttpModeOptions
                 NetworkType.XDRIVE.type -> options.xdriveServiceOptions
-                else -> listOf("---")
+                else -> options.headerOptionsFor(state.network).orEmpty()
             }
             if (headerOptions.size > 1) {
                 FormDropdownField(
@@ -321,7 +380,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
     }
 
     /**
-     * PattNG: tcpUserTimeout goes to streamSettings.sockopt like dialMode, after it, but Xray sets it on TCP sockets
+     * v2block: tcpUserTimeout goes to streamSettings.sockopt like dialMode, after it, but Xray sets it on TCP sockets
      * alone, so it shows only where the outbound connects over TCP ([ServerUiState.tcpUserTimeoutApplies]); a hidden value
      * is kept, unused.
      */
@@ -358,7 +417,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
         showFingerprint: Boolean = true,
         showAllowInsecure: Boolean = true,
         showEchConfigList: Boolean = true,
-        // PattNG: cipherSuites, which MASQUE over HTTP/3 does not use, see CoreOutboundBuilder.toOutboundMasque
+        // v2block: cipherSuites, which MASQUE over HTTP/3 does not use, see CoreOutboundBuilder.toOutboundMasque
         showCipherSuites: Boolean = true
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -410,7 +469,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
                         { state.cipherSuites = it }
                     )
                 }
-                // PattNG: curvePreferences, one of a few lists as alpn is one of a few, and enableSessionResumption,
+                // v2block: curvePreferences, one of a few lists as alpn is one of a few, and enableSessionResumption,
                 // after cipherSuites
                 FormDropdownField(
                     stringResource(R.string.server_lab_curve_preferences),
@@ -429,7 +488,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
                         state.echConfigList,
                         { state.echConfigList = it }
                     )
-                    // PattNG: the ECH outbound goes with the echConfigList, see EchOutbound
+                    // v2block: the ECH outbound goes with the echConfigList, see EchOutbound
                     FormTextField(
                         stringResource(R.string.server_lab_ech_outbound),
                         state.echOutbound,
@@ -487,7 +546,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
     protected open fun validateProtocolConfig(config: ProfileItem): Boolean = true
 
     /**
-     * PattNG: the Aether listen port an Aether profile is built on, see [ServerUiState.toProfileItem]; null, the port of
+     * v2block: the Aether listen port an Aether profile is built on, see [ServerUiState.toProfileItem]; null, the port of
      * the settings, for the others, which have no core.
      */
     protected open val aetherListenPort: Int? get() = null
@@ -497,7 +556,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
     }
 
     /**
-     * Saves the profile the screen holds once it passes the checks. PattNG: it is stored off the main thread, into the
+     * Saves the profile the screen holds once it passes the checks. v2block: it is stored off the main thread, into the
      * subscription the screen was opened in when it has none, see [ServerViewModel.saveServer]; the screen closes once it
      * is, see [ServerEditorScaffold].
      */
@@ -518,7 +577,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
         var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
         val scrollState = rememberScrollState()
         val focus = rememberEditorFocus()
-        // PattNG: read off the main thread, see ProfileEditorViewModel.isRunning; no delete is offered until it is known.
+        // v2block: read off the main thread, see ProfileEditorViewModel.isRunning; no delete is offered until it is known.
         val running by viewModel.isRunning.collectAsStateWithLifecycle()
         EditorOutcomeEffect(
             viewModel = viewModel,

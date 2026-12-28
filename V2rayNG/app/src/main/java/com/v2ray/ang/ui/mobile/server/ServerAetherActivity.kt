@@ -221,13 +221,14 @@ class ServerAetherActivity : BaseServerActivity() {
                         values = R.array.aether_transport_values,
                         onValueChange = { uiState.aetherTransport = it }
                     )
-                    // The server name the MASQUE handshakes put in their ClientHello, on either carrier and both hops;
-                    // the HTTP host of the CONNECT request stays the core's.
+                    // The server name the MASQUE handshakes put in their ClientHello, on either carrier and both hops,
+                    // or a list a scan picks from; the HTTP host of the CONNECT request stays the core's.
                     FormTextField(
                         stringResource(R.string.aether_lab_masque_sni),
                         uiState.aetherMasqueSni,
                         { uiState.aetherMasqueSni = it },
-                        keyboardType = KeyboardType.Uri
+                        keyboardType = KeyboardType.Uri,
+                        supportingText = stringResource(R.string.aether_hint_masque_sni)
                     )
                 }
                 if (usesHttp2) {
@@ -305,6 +306,17 @@ class ServerAetherActivity : BaseServerActivity() {
                         onValueChange = { uiState.aetherFingerprint = it }
                     )
                 }
+                // What goes ahead of every HTTP/3 handshake, which MASQUE over HTTP/2 makes none of.
+                if (protocol.overMasque && !overHttp2) {
+                    AetherDropdownField(
+                        label = R.string.aether_lab_opener,
+                        value = uiState.aetherOpener,
+                        entries = R.array.aether_opener_entries,
+                        values = R.array.aether_opener_values,
+                        supportingText = stringResource(R.string.aether_hint_opener),
+                        onValueChange = { uiState.aetherOpener = it }
+                    )
+                }
             }
             // The exit-node, where what the core sends leaves Xray: freedom, with the finalMask and the dialMode below set on
             // it as an ordinary profile sets them on its outbound, or a profile's own outbound, which leaves those out of use.
@@ -334,7 +346,19 @@ class ServerAetherActivity : BaseServerActivity() {
                 enabled = !isBusy,
                 onValueChange = { uiState.aetherPsiphon = it }
             )
-            if (psiphon != AetherPsiphon.OFF) {
+            // The HTTP/3 handshake made through Psiphon in a region abroad, then handed over to this line; the Psiphon
+            // settings below are that Psiphon's as well, but the exit country.
+            if (uiState.aetherTakesHandshakeVia) {
+                AetherRegionField(
+                    value = uiState.aetherHandshakeVia,
+                    regions = psiphonRegions,
+                    label = R.string.aether_lab_handshake_via,
+                    none = R.string.aether_handshake_via_off,
+                    supportingText = stringResource(R.string.aether_hint_handshake_via),
+                    onValueChange = { uiState.aetherHandshakeVia = it }
+                )
+            }
+            if (uiState.aetherUsesPsiphon) {
                 if (!isPsiphonAvailable) {
                     Text(
                         text = stringResource(R.string.aether_psiphon_unavailable),
@@ -349,6 +373,14 @@ class ServerAetherActivity : BaseServerActivity() {
                     entries = R.array.aether_psiphon_mode_entries,
                     values = R.array.aether_psiphon_mode_values,
                     onValueChange = { uiState.aetherPsiphonMode = it }
+                )
+                AetherDropdownField(
+                    label = R.string.aether_lab_psiphon_tactics,
+                    value = uiState.aetherPsiphonTactics,
+                    entries = R.array.aether_psiphon_tactics_entries,
+                    values = R.array.aether_psiphon_tactics_values,
+                    supportingText = stringResource(R.string.aether_hint_psiphon_tactics),
+                    onValueChange = { uiState.aetherPsiphonTactics = it }
                 )
                 // The CDN lists feed the fronted transports alone, which the direct shape never uses; the
                 // server names count only beside an IP list of one's own, since the built-in list comes whole.
@@ -411,11 +443,14 @@ class ServerAetherActivity : BaseServerActivity() {
                         }
                     }
                 }
-                AetherRegionField(
-                    value = uiState.aetherPsiphonRegion,
-                    regions = psiphonRegions,
-                    onValueChange = { uiState.aetherPsiphonRegion = it }
-                )
+                // The Psiphon of the handshake leaves from its own region.
+                if (psiphon != AetherPsiphon.OFF) {
+                    AetherRegionField(
+                        value = uiState.aetherPsiphonRegion,
+                        regions = psiphonRegions,
+                        onValueChange = { uiState.aetherPsiphonRegion = it }
+                    )
+                }
                 SettingsSwitchItem(
                     title = stringResource(R.string.aether_lab_psiphon_bundled_list),
                     summary = stringResource(R.string.aether_hint_psiphon_bundled_list),
@@ -500,6 +535,20 @@ class ServerAetherActivity : BaseServerActivity() {
                             if (protocol == AetherProtocol.WG_OVER_MASQUE) R.string.aether_hint_gool_peer else R.string.aether_hint_endpoint
                         )
                     )
+                    // How WireGuard over MASQUE reaches that endpoint: left blank, through a public NAT64, whose country
+                    // the tunnel then leaves from. Written, or picked: default, which blanks it, off, or a country.
+                    if (protocol == AetherProtocol.WG_OVER_MASQUE) {
+                        FormDropdownField(
+                            label = stringResource(R.string.aether_lab_nat64),
+                            value = uiState.aetherNat64,
+                            options = stringArrayResource(R.array.aether_nat64_options).toList(),
+                            onValueChange = { uiState.aetherNat64 = it },
+                            editable = true,
+                            supportingText = stringResource(R.string.aether_hint_nat64),
+                            keyboardType = KeyboardType.Uri,
+                            defaultOption = stringResource(R.string.preset_default)
+                        )
+                    }
                 } else {
                     FormTextField(
                         stringResource(R.string.server_lab_address),
@@ -542,7 +591,7 @@ class ServerAetherActivity : BaseServerActivity() {
                         placeholder = stringResource(R.string.aether_hint_exit_loc)
                     )
                 }
-                // PattNG: the tcpUserTimeout of the freedom exit-node, as its dialMode, only where the core connects out
+                // v2block: the tcpUserTimeout of the freedom exit-node, as its dialMode, only where the core connects out
                 // over TCP, as its settings or the command written in their place say.
                 if (uiState.aetherConnectsOverTcp) {
                     FormTextField(
@@ -641,7 +690,7 @@ class ServerAetherActivity : BaseServerActivity() {
     private fun requestSave(state: ServerUiState, listenPort: Int) {
         if (isFinishing) return
         if (!validateBasicConfig(state)) return
-        // PattNG: the checks normalize the profile in place, so they get a copy: the outcome carries the profile as the
+        // v2block: the checks normalize the profile in place, so they get a copy: the outcome carries the profile as the
         // screen holds it, for the screen to tell whether it holds that one still, see saveChecked.
         val held = state.toProfileItem(initialConfig, listenPort)
         val config = held.copy()
@@ -651,7 +700,7 @@ class ServerAetherActivity : BaseServerActivity() {
     }
 
     /**
-     * Saves the profile after the check of its keys, unless a save has closed the editor already. PattNG: the check was
+     * Saves the profile after the check of its keys, unless a save has closed the editor already. v2block: the check was
      * made on [checked], the profile the screen held at the tap; one edited while the check ran is checked in its turn,
      * rather than saved without its own check.
      */
@@ -669,7 +718,7 @@ class ServerAetherActivity : BaseServerActivity() {
         aetherViewModel.scan(current, anyway = holdsChecked(current, checked, listenPort))
     }
 
-    /** PattNG: the Aether listen port the view model holds, read off the main thread, see [BaseServerActivity.saveServer]. */
+    /** v2block: the Aether listen port the view model holds, read off the main thread, see [BaseServerActivity.saveServer]. */
     override val aetherListenPort: Int
         get() = aetherViewModel.listenPort.value
 
@@ -696,11 +745,11 @@ class ServerAetherActivity : BaseServerActivity() {
     // The profile chosen as the exit-node is looked up when the keys are checked, see ServerAetherViewModel.checkKeysBeforeSave.
     override fun validateProtocolConfig(config: ProfileItem): Boolean {
         // The core cannot listen where the local proxy of the app does, nor where the inbound it dials out
-        // through does; Xray would get the port first. PattNG: the ports are the view model's, read off the main thread.
+        // through does; Xray would get the port first. v2block: the ports are the view model's, read off the main thread.
         val takenPorts = aetherViewModel.takenPorts.value
         val listenPort = aetherViewModel.listenPort.value
         val problem = AetherFmt.normalize(config, takenPorts, listenPort) ?: return true
-        // PattNG: those about the listeners of a command name the port or the option, see messageOfAetherProblem.
+        // v2block: those about the listeners of a command name the port or the option, see messageOfAetherProblem.
         val message = messageOfAetherProblem(problem, config, takenPorts, listenPort)
         toast(message.argument?.let { getString(message.id, it) } ?: getString(message.id))
         return false
@@ -715,6 +764,8 @@ class ServerAetherActivity : BaseServerActivity() {
             state.address = result.endpoint.host
             state.port = result.endpoint.port.toString()
         }
+        // The server name the scan moved to goes first: a session on the gateway it found sends the first of the list.
+        result.masqueSni?.let { state.aetherMasqueSni = AetherFmt.withMasqueSniFirst(state.aetherMasqueSni, it) }
     }
 }
 
@@ -725,6 +776,7 @@ private fun AetherDropdownField(
     @ArrayRes entries: Int,
     @ArrayRes values: Int,
     enabled: Boolean = true,
+    supportingText: String? = null,
     onValueChange: (String) -> Unit,
 ) {
     val labels = stringArrayResource(entries)
@@ -737,29 +789,39 @@ private fun AetherDropdownField(
             val index = labels.indexOf(picked)
             if (index >= 0) onValueChange(options[index])
         },
-        enabled = enabled
+        enabled = enabled,
+        supportingText = supportingText
     )
 }
 
 /**
  * The exit country Psiphon is asked for: any, or one of those the app's server list offers, named
  * in the app's language. A country the profile holds that the list does not offer stays on offer
- * too, so that a shared profile keeps its choice.
+ * too, so that a shared profile keeps its choice. [label] names the field and [none] the blank
+ * choice, which the region the HTTP/3 handshake is made from has as well.
  */
 @Composable
-private fun AetherRegionField(value: String, regions: List<String>, onValueChange: (String) -> Unit) {
+private fun AetherRegionField(
+    value: String,
+    regions: List<String>,
+    @StringRes label: Int = R.string.aether_lab_psiphon_region,
+    @StringRes none: Int = R.string.aether_psiphon_region_any,
+    supportingText: String? = null,
+    onValueChange: (String) -> Unit,
+) {
     val locale = LocalConfiguration.current.locales[0]
-    val any = stringResource(R.string.aether_psiphon_region_any)
+    val any = stringResource(none)
     val current = value.trim().uppercase(Locale.ROOT)
     fun nameOf(code: String): String =
         runCatching { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }.getOrNull()?.takeIf { it.isNotBlank() } ?: code
     val codes = (regions + listOfNotNull(current.takeIf { it.isNotEmpty() })).distinct().sortedBy { nameOf(it) }
     val labels = codes.map { code -> "${nameOf(code)} ($code)" }
     FormDropdownField(
-        label = stringResource(R.string.aether_lab_psiphon_region),
+        label = stringResource(label),
         value = codes.indexOf(current).takeIf { it >= 0 }?.let { labels[it] } ?: any,
         options = listOf(any) + labels,
-        onValueChange = { picked -> onValueChange(if (picked == any) "" else codes.getOrNull(labels.indexOf(picked)).orEmpty()) }
+        onValueChange = { picked -> onValueChange(if (picked == any) "" else codes.getOrNull(labels.indexOf(picked)).orEmpty()) },
+        supportingText = supportingText
     )
 }
 

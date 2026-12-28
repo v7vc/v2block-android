@@ -32,17 +32,6 @@ class CoreOutboundBuilderTest {
         ProfileItem.create(EConfigType.VLESS).apply { dialMode = mode }
 
     @Test
-    fun aMuxConcurrencyFieldThatHoldsNoNumberFallsBackToTheDefault() {
-        assertEquals(16, CoreOutboundBuilder.muxConcurrency("16", 8))
-        assertEquals(16, CoreOutboundBuilder.muxConcurrency(" 16 ", 8))
-        assertEquals(-1, CoreOutboundBuilder.muxConcurrency("-1", 8))
-        // Blank, whitespace, words, a decimal and an overflow left the outbound unbuilt before.
-        for (text in listOf(null, "", "  ", "eight", "1.5", "99999999999")) {
-            assertEquals(8, CoreOutboundBuilder.muxConcurrency(text, 8), text.toString())
-        }
-    }
-
-    @Test
     fun test_applyDialMode_setsSockoptDialMode() {
         val outbound = OutboundBean(protocol = "vless", streamSettings = OutboundBean.StreamSettingsBean())
 
@@ -166,7 +155,7 @@ class CoreOutboundBuilderTest {
 
     @Test
     fun test_populateTlsSettings_offersTheCurvePreferencesAsAListAndSessionResumptionOnlyWhenOn() {
-        // PattNG: curvePreferences split on ',' and trimmed as alpn's are, none written for none; enableSessionResumption
+        // v2block: curvePreferences split on ',' and trimmed as alpn's are, none written for none; enableSessionResumption
         // left out while it is off.
         val offered = mapOf(
             "X25519MLKEM768,X25519" to listOf("X25519MLKEM768", "X25519"),
@@ -325,7 +314,7 @@ class CoreOutboundBuilderTest {
         val plain = CoreOutboundBuilder.toOutboundAetherExit(AetherExit.PLAIN)!!
         assertEquals(AppConfig.TAG_EXIT_NODE, plain.tag)
         assertEquals("freedom", plain.protocol)
-        assertNull(plain.mux)
+        assertNull(plain.settings)
         assertNull(plain.streamSettings)
 
         val mask = """{"tcp": [{"type": "fragment", "settings": {"packets": "tlshello"}}]}"""
@@ -512,7 +501,7 @@ class CoreOutboundBuilderTest {
         }
     }
 
-    // PattNG: tcpUserTimeout, in sockopt beside the dialMode, where the outbound connects over TCP (TcpUserTimeoutRule).
+    // v2block: tcpUserTimeout, in sockopt beside the dialMode, where the outbound connects over TCP (TcpUserTimeoutRule).
     @Test
     fun test_applyTcpUserTimeout_setsItBesideTheDialModeAndKeepsTheOtherSockoptOptions() {
         val outbound = OutboundBean(
@@ -603,7 +592,7 @@ class CoreOutboundBuilderTest {
         /**
          * The settings storage as a subclass-mocked handle, as SubscriptionIndexTest makes one: MMKV's decode
          * methods are native, which the default inline mock maker cannot stand in for, and MMKV.initialize
-         * never runs in unit tests. convert reads the global settings (mux) of the store as it finishes an
+         * never runs in unit tests. convert reads the global settings (IPv6) of the store as it finishes an
          * outbound; the handle answers every read with the default passed to it, as an empty store does.
          */
         private val settings: MMKV = Mockito.mock(MMKV::class.java, Mockito.withSettings().mockMaker(MockMakers.SUBCLASS))

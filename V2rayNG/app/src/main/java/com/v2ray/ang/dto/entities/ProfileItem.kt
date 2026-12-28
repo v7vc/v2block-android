@@ -21,6 +21,13 @@ data class ProfileItem(
     var flow: String? = null,
     var username: String? = null,
 
+    var muxEnabled: Boolean? = null,
+    var muxMaxInnerConns: Int? = null,
+    var muxXudpMaxInnerConns: Int? = null,
+    var muxXudpProxyUDP443: String? = null,
+    var muxMaxReuseTimes: Int? = null,
+    var muxXudpMaxReuseTimes: Int? = null,
+
     var network: String? = null,
     var headerType: String? = null,
     var host: String? = null,
@@ -47,7 +54,7 @@ data class ProfileItem(
     var alpn: String? = null,
     var fingerPrint: String? = null,
     var cipherSuites: String? = null,
-    // PattNG: TLS curvePreferences, the names joined by ',' as alpn's are, and enableSessionResumption, after cipherSuites
+    // v2block: TLS curvePreferences, the names joined by ',' as alpn's are, and enableSessionResumption, after cipherSuites
     var curvePreferences: String? = null,
     var enableSessionResumption: Boolean? = null,
     var insecure: Boolean? = null,
@@ -93,7 +100,7 @@ data class ProfileItem(
     var dialMode: String? = null,
 
     /**
-     * PattNG: sockopt.tcpUserTimeout of the outbound, in milliseconds, after dialMode; null when unset. It counts only
+     * v2block: sockopt.tcpUserTimeout of the outbound, in milliseconds, after dialMode; null when unset. It counts only
      * where the outbound connects over TCP, see TcpUserTimeoutRule; an Aether profile's is that of its freedom exit-node.
      */
     var tcpUserTimeout: Int? = null,
@@ -120,9 +127,24 @@ data class ProfileItem(
      * signature algorithms and extensions; null means Chrome's. Only a MASQUE tunnel takes it.
      */
     var aetherFingerprint: String? = null,
+
+    /** What the core sends ahead of every HTTP/3 handshake, an AetherOpener type; null means the core's auto. */
+    var aetherOpener: String? = null,
+
+    /**
+     * The Psiphon region the HTTP/3 handshake of the tunnel is made from, the core's --handshake-via: the connection then
+     * moves over to this line, and the tunnel leaves WARP there. Null means the handshake is made on this line.
+     */
+    var aetherHandshakeVia: String? = null,
     var aetherIpVersion: String? = null,
     var aetherWiwOuter: String? = null,
     var aetherWiwInner: String? = null,
+
+    /**
+     * How WireGuard over MASQUE reaches its WireGuard hop, the core's --nat64: off, countries or /96 prefixes; null means
+     * auto, through a public NAT64 the exit rule allows, whose country the tunnel then leaves from.
+     */
+    var aetherNat64: String? = null,
     var aetherFragment: Boolean? = null,
     var aetherFragmentSize: String? = null,
     var aetherFragmentDelay: String? = null,
@@ -160,6 +182,9 @@ data class ProfileItem(
     /** Where Psiphon stands in the tunnel, an AetherPsiphon type; null means it is not used. */
     var aetherPsiphon: String? = null,
     var aetherPsiphonMode: String? = null,
+
+    /** Whether Psiphon fetches its tactics, an AetherPsiphonTactics type; null means as the core decides. */
+    var aetherPsiphonTactics: String? = null,
     var aetherPsiphonCdnIps: String? = null,
     var aetherPsiphonCdnSni: String? = null,
     /** Which of the CDN edge lists built into Psiphon the fronting scan tries, AetherPsiphonCdnSet types comma separated; null means all. */
@@ -189,7 +214,7 @@ data class ProfileItem(
             ProfileItem(configType = configType)
 
         /**
-         * PattNG: the names of the members of a proxy chain, as PattNG wrote them into [proxyChainProfiles] before
+         * v2block: the names of the members of a proxy chain, as v2block wrote them into [proxyChainProfiles] before
          * [proxyChainProfileList] (upstream #6438), in their order: separated by commas, a comma or a backslash that is
          * part of a name written after a backslash. A chain written before that, whose names had no backslash, reads as
          * it did. See [moveLegacyProxyChain].
@@ -223,8 +248,8 @@ data class ProfileItem(
     }
 
     /**
-     * PattNG: the names of the members of this proxy chain in their order: [proxyChainProfileList], or, for a chain still
-     * stored in [proxyChainProfiles] the way PattNG wrote it before the list (a backup of an older PattNG restored after
+     * v2block: the names of the members of this proxy chain in their order: [proxyChainProfileList], or, for a chain still
+     * stored in [proxyChainProfiles] the way v2block wrote it before the list (a backup of an older v2block restored after
      * the migration ran), those names, see [proxyChainMembersOf].
      */
     @Suppress("DEPRECATION") // Reads the field upstream #6438 deprecated; remove together with moveLegacyProxyChain.
@@ -232,11 +257,11 @@ data class ProfileItem(
         proxyChainProfileList?.takeIf { it.isNotEmpty() } ?: proxyChainMembersOf(proxyChainProfiles)
 
     /**
-     * PattNG: moves the members of a chain stored in [proxyChainProfiles] into [proxyChainProfileList] (upstream #6438),
-     * read as PattNG wrote them there, see [proxyChainMembersOf]: a comma or a backslash inside a name stays in it, and
+     * v2block: moves the members of a chain stored in [proxyChainProfiles] into [proxyChainProfileList] (upstream #6438),
+     * read as v2block wrote them there, see [proxyChainMembersOf]: a comma or a backslash inside a name stays in it, and
      * nothing is trimmed, where upstream's split on every comma would cut such a name in two. Clears the old field;
      * false when there is nothing to move or the list is set already. Remove it, and the fallback of
-     * [proxyChainMembers], once no supported PattNG release or backup stores members in [proxyChainProfiles].
+     * [proxyChainMembers], once no supported v2block release or backup stores members in [proxyChainProfiles].
      */
     @Suppress("DEPRECATION") // Moves off the field upstream #6438 deprecated.
     fun moveLegacyProxyChain(): Boolean {

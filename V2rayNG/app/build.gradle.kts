@@ -23,8 +23,8 @@ android {
         applicationId = "com.v2block.app"
         minSdk = 29
         targetSdk = 37
-        versionCode = 765
-        versionName = providers.gradleProperty("pattngVersion").orNull?.takeIf { it.isNotBlank() } ?: "2.4.5"
+        versionCode = 769
+        versionName = providers.gradleProperty("v2blockVersion").orNull?.takeIf { it.isNotBlank() } ?: "2.4.9"
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         splits {
@@ -34,9 +34,14 @@ android {
                 if (!abiFilterList.isNullOrEmpty()) {
                     include(*abiFilterList.toTypedArray())
                 } else {
-                    include("arm64-v8a")
+                    include(
+                        "arm64-v8a",
+                        "armeabi-v7a",
+                        "x86_64",
+                        "x86"
+                    )
                 }
-                isUniversalApk = false
+                isUniversalApk = abiFilterList.isNullOrEmpty()
             }
         }
 
@@ -127,7 +132,7 @@ androidComponents {
             val abi = output.filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
                 ?.identifier ?: "universal"
             output.outputFileName.set(output.versionName.map { versionName ->
-                // PattNG: GitHub lists a release's files by name, and a version starts with a digit, which sorts
+                // v2block: GitHub lists a release's files by name, and a version starts with a digit, which sorts
                 // before "fdroid": the F-Droid files come after the others. The app's update check finds its file
                 // by "fdroid" and the ABI anywhere in the name, see UpdateCheckerManager.getDownloadUrl.
                 if (isFdroid) "v2block_fdroid_${versionName}_${abi}.apk" else "v2block_${versionName}_${abi}.apk"

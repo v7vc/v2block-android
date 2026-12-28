@@ -28,12 +28,13 @@ if [[ ! -f "$BUILD_SCRIPT" ]]; then
 fi
 
 # The same ABIs the core is built for; see compile-aether.sh.
-ABIS="arm64-v8a"
+ABIS="armeabi-v7a arm64-v8a x86 x86_64"
 
 goarch_for () {
   case "$1" in
     armeabi-v7a) echo "arm" ;;
     arm64-v8a)   echo "arm64" ;;
+    x86)         echo "386" ;;
     x86_64)      echo "amd64" ;;
     *) echo "unsupported abi: $1" >&2; exit 1 ;;
   esac

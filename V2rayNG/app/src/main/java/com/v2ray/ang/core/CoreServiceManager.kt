@@ -69,7 +69,7 @@ object CoreServiceManager {
     private var networkMonitor: NetworkMonitor? = null
 
     /**
-     * PattNG: the starts of the core under way, guarded by [startLock]. A root start runs off the main thread, and
+     * v2block: the starts of the core under way, guarded by [startLock]. A root start runs off the main thread, and
      * has no monitor until it is over; [releaseAfterStoppedReload] leaves the cores alone meanwhile.
      */
     private val startLock = Any()
@@ -139,7 +139,7 @@ object CoreServiceManager {
         }
     }
 
-    /** PattNG: [startCoreLoop], counted in [startsUnderWay] while it runs. */
+    /** v2block: [startCoreLoop], counted in [startsUnderWay] while it runs. */
     private fun startCoreLoopCounted(vpnInterface: ParcelFileDescriptor?): Boolean {
         if (isRunning()) {
             LogUtil.w(AppConfig.TAG, "StartCore-Manager: Core already running")
@@ -494,7 +494,7 @@ object CoreServiceManager {
         if (networkMonitor != null) return
 
         val connectivity = service.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-        // PattNG: the name alone, so that a monitor left registered does not keep the service alive.
+        // v2block: the name alone, so that a monitor left registered does not keep the service alive.
         val runMode = service.javaClass.simpleName
         networkMonitor = NetworkMonitor(
             connectivity = connectivity,
@@ -519,7 +519,7 @@ object CoreServiceManager {
 
     /**
      * Restarts the core in place after the upstream network changed: the service, the notification
-     * and the VPN interface all stay up, so nothing of this is visible. PattNG: it runs once
+     * and the VPN interface all stay up, so nothing of this is visible. v2block: it runs once
      * [claimReload] has claimed the reload, and ends it.
      *
      * The config is rebuilt on purpose, outbound server domains are resolved while building it and
@@ -712,7 +712,7 @@ object CoreServiceManager {
                 country = null,
                 ipAddress = null,
             )
-            // PattNG: a core that stopped meanwhile gets no IP lookup either; return@withContext alone went on to it.
+            // v2block: a core that stopped meanwhile gets no IP lookup either; return@withContext alone went on to it.
             val delivered = withContext(Dispatchers.Main.immediate) {
                 if (isRunning()) {
                     MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_RESULT, initialResult, requestId)

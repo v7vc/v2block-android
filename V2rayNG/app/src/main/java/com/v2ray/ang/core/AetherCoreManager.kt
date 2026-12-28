@@ -13,10 +13,12 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.AetherFingerprint
 import com.v2ray.ang.enums.AetherIpVersion
 import com.v2ray.ang.enums.AetherObfuscation
+import com.v2ray.ang.enums.AetherOpener
 import com.v2ray.ang.enums.AetherProtocol
 import com.v2ray.ang.enums.AetherPsiphon
 import com.v2ray.ang.enums.AetherPsiphonCdnSet
 import com.v2ray.ang.enums.AetherPsiphonMode
+import com.v2ray.ang.enums.AetherPsiphonTactics
 import com.v2ray.ang.enums.AetherScanMode
 import com.v2ray.ang.enums.AetherTor
 import com.v2ray.ang.enums.AetherTorBridges
@@ -89,7 +91,7 @@ object AetherCoreManager {
     internal const val PSIPHON_HTTP = "--psiphon-http"
 
     /**
-     * PattNG: the ports the core's SOCKS listeners take where a command written by hand does not name them (aether
+     * v2block: the ports the core's SOCKS listeners take where a command written by hand does not name them (aether
      * cli.rs): its own 1819, Tor's 1820 and Psiphon's 1821. The HTTP proxies are off unless named, and the app's own
      * commands name every listener they run.
      */
@@ -113,7 +115,7 @@ object AetherCoreManager {
      * SIGPIPE and the core has no parent-death handling, so a core whose owner was killed keeps
      * running until something else kills it; [reapStale] recognises such orphans by this value.
      */
-    internal const val OWNER_ENV = "PATTNG_AETHER_OWNER"
+    internal const val OWNER_ENV = "V2BLOCK_AETHER_OWNER"
 
     /**
      * Environment variable set on the daemon's session core and on no other. A profile and a custom
@@ -121,14 +123,14 @@ object AetherCoreManager {
      * from a scan or a test core; this does, for the processes that have to leave the session's key
      * alone.
      */
-    internal const val SESSION_ENV = "PATTNG_AETHER_SESSION"
+    internal const val SESSION_ENV = "V2BLOCK_AETHER_SESSION"
 
     /**
      * Environment variable on the daemon's session core that tells its exit-node apart, see
      * [AetherExit.key]. The same tunnel can dial out through a plain exit-node or through a hop of a
      * proxy chain, so the arguments do not tell whether a latency test measures what the session runs.
      */
-    internal const val EXIT_ENV = "PATTNG_AETHER_EXIT"
+    internal const val EXIT_ENV = "V2BLOCK_AETHER_EXIT"
 
     /** Environment variable that tells the core where the Psiphon client is; it looks for it under other names otherwise. */
     internal const val PSIPHON_BIN_ENV = "AETHER_PSIPHON_BIN"
@@ -187,7 +189,7 @@ object AetherCoreManager {
     /** The transports lyrebird speaks, as the core names them: the list the core itself assumes for a lyrebird it finds by name. */
     private val torTransports = listOf("obfs4", "snowflake", "webtunnel", "meek_lite", "obfs3", "scramblesuit")
 
-    /** PattNG: asks the loopback SOCKS listeners whether they answer, over one connection per port at a time. */
+    /** v2block: asks the loopback SOCKS listeners whether they answer, over one connection per port at a time. */
     private val socksAnswers = SocksAnswers(PROBE_TIMEOUT_MS)
 
     /**
@@ -282,7 +284,41 @@ object AetherCoreManager {
         protocol.overMasque && (transport == AetherTransport.HTTP2 || tor == AetherTor.REVERSE || psiphon == AetherPsiphon.REVERSE)
 
     /**
-     * PattNG: whether the core connects out over TCP, which is what it dials through the exit-node: Tor or Psiphon alone
+     * Whether the core takes a region to make the HTTP/3 handshake of the tunnel from, its --handshake-via (aether
+     * handoff.rs): a WARP tunnel over MASQUE on HTTP/3, so none [masqueOverHttp2] puts on HTTP/2. Over IPv6 as over
+     * IPv4: the fork's aether hands a connection over on either since 2.5.2.
+     */
+    fun takesHandshakeVia(protocol: AetherProtocol, transport: AetherTransport, tor: AetherTor, psiphon: AetherPsiphon): Boolean =
+        protocol.overMasque && tor != AetherTor.ONLY && psiphon != AetherPsiphon.ONLY &&
+            !masqueOverHttp2(protocol, transport, tor, psiphon)
+
+    /**
+     * [value] as the region --handshake-via takes, two letters in capitals; null for anything else, a proxy's URL included,
+     * which the core refuses beside the upstream the app always gives it.
+     */
+    fun handshakeRegionOf(value: String?): String? = value?.trim()?.uppercase(Locale.ROOT)?.takeIf { handshakeRegion.matches(it) }
+
+    private val handshakeRegion = Regex("[A-Z]{2}")
+
+    /**
+     * The region whose Psiphon makes the HTTP/3 handshake of the tunnel of [profile], run with [tor] and [psiphon], where
+     * the core takes one, see [takesHandshakeVia]; null where it does not, or the profile names none.
+     */
+    fun handshakeViaOf(
+        profile: ProfileItem,
+        tor: AetherTor = AetherTor.fromString(profile.aetherTor),
+        psiphon: AetherPsiphon = AetherPsiphon.fromString(profile.aetherPsiphon),
+    ): String? = handshakeRegionOf(profile.aetherHandshakeVia)?.takeIf {
+        takesHandshakeVia(
+            AetherProtocol.fromString(profile.aetherProtocol),
+            AetherTransport.fromString(profile.aetherTransport),
+            tor,
+            psiphon,
+        )
+    }
+
+    /**
+     * v2block: whether the core connects out over TCP, which is what it dials through the exit-node: Tor or Psiphon alone
      * or around the tunnel, which carry TCP alone, or a tunnel over MASQUE that runs over HTTP/2 ([masqueOverHttp2]);
      * not WireGuard, WARP-in-WARP or MASQUE over HTTP/3, which reach WARP over UDP. Where it does, the tcpUserTimeout of
      * the profile counts, see [TcpUserTimeoutRule].
@@ -292,12 +328,12 @@ object AetherCoreManager {
         return !warpUsed || masqueOverHttp2(protocol, transport, tor, psiphon)
     }
 
-    /** PattNG: [connectsOverTcp] for the tunnel [argv] runs. */
+    /** v2block: [connectsOverTcp] for the tunnel [argv] runs. */
     internal fun connectsOverTcp(argv: List<String>): Boolean =
         connectsOverTcp(protocolOf(argv), masqueTransportOf(argv), torModeOf(argv), psiphonModeOf(argv))
 
     /**
-     * PattNG: the MASQUE transport [argv] selects, read the way the core reads it: the last of --h2 and --http2, for
+     * v2block: the MASQUE transport [argv] selects, read the way the core reads it: the last of --h2 and --http2, for
      * HTTP/2, and --h3 and --quic, for HTTP/3, wins, and nothing at all is HTTP/3 (aether cli.rs).
      */
     internal fun masqueTransportOf(argv: List<String>): AetherTransport = argv.fold(AetherTransport.HTTP3) { transport, word ->
@@ -378,6 +414,9 @@ object AetherCoreManager {
             AetherPsiphon.REVERSE -> 0
             AetherPsiphon.OFF, AetherPsiphon.ONLY -> null
         }
+        // The Psiphon that makes the HTTP/3 handshake, which a scan starts as well: it looks for gateways from where the
+        // session will, and the exit rule the region sets holds there only through it.
+        val handshakeVia = handshakeViaOf(profile, tor, psiphon)
         return buildList {
             addAll(listOf("--bind", "${AppConfig.LOOPBACK}:$own"))
             if (psiphon != AetherPsiphon.ONLY && tor != AetherTor.ONLY) {
@@ -425,6 +464,15 @@ object AetherCoreManager {
                 // over HTTP/3, which carries TLS 1.3 alone, all of it shows but its TLS 1.2 suites and the extensions only
                 // TLS 1.2 uses.
                 if (protocol.overMasque) addAll(AetherFingerprint.fromString(profile.aetherFingerprint).arguments)
+                // What goes ahead of every HTTP/3 handshake, which MASQUE over HTTP/2 makes none of; auto is the core's own
+                // choice and needs no word.
+                if (protocol.overMasque && !masqueOverHttp2(protocol, transport, tor, psiphon)) {
+                    AetherOpener.fromString(profile.aetherOpener).takeUnless { it == AetherOpener.AUTO }
+                        ?.let { addAll(listOf("--opener", it.type)) }
+                }
+                // The HTTP/3 handshake made through Psiphon in a region abroad, the connection then handed over to this
+                // line: the tunnel leaves WARP there.
+                handshakeVia?.let { addAll(listOf("--handshake-via", it)) }
 
                 if (protocol == AetherProtocol.WG_OVER_MASQUE) {
                     // The outer hop is a MASQUE gateway, which a scan looks for afresh. The inner one is the WireGuard
@@ -432,6 +480,8 @@ object AetherCoreManager {
                     // for it, so a scan keeps the profile's own and finds a gateway that works with it.
                     AetherEndpoint.parse(profile.aetherWiwOuter).takeUnless { scan }?.let { addAll(listOf("--peer", it.toString())) }
                     AetherEndpoint.parse(profile.aetherWiwInner)?.let { addAll(listOf("--gool-peer", it.toString())) }
+                    // How the WireGuard hop is reached inside the tunnel; auto, through a public NAT64, needs no word.
+                    settingValue(profile.aetherNat64)?.let { addAll(listOf("--nat64", it)) }
                 } else if (protocol.twoHops) {
                     val hop = if (protocol == AetherProtocol.MIM) "--mim" else "--wiw"
                     val outer = AetherEndpoint.parse(profile.aetherWiwOuter).takeUnless { scan }
@@ -478,7 +528,9 @@ object AetherCoreManager {
                 AetherPsiphon.ONLY -> add("--psiphon-only")
             }
             psiphonBind?.let { addAll(listOf(PSIPHON_BIND, "${AppConfig.LOOPBACK}:$it")) }
-            if (psiphon != AetherPsiphon.OFF) {
+            // The Psiphon that makes the HTTP/3 handshake takes these settings as well, but the exit country: it leaves
+            // from its region.
+            if (psiphon != AetherPsiphon.OFF || handshakeVia != null) {
                 val shape = AetherPsiphonMode.fromString(profile.aetherPsiphonMode)
                 addAll(listOf("--psiphon-mode", shape.type))
                 // The CDN lists feed the fronted transports alone, which the direct shape never uses; the
@@ -490,7 +542,9 @@ object AetherCoreManager {
                 if (shape != AetherPsiphonMode.DIRECT) {
                     AetherPsiphonCdnSet.join(AetherPsiphonCdnSet.parse(profile.aetherPsiphonCdnSets))?.let { addAll(listOf("--psiphon-cdn-sets", it)) }
                 }
-                settingValue(profile.aetherPsiphonRegion)?.let { addAll(listOf("--psiphon-region", it)) }
+                if (psiphon != AetherPsiphon.OFF) settingValue(profile.aetherPsiphonRegion)?.let { addAll(listOf("--psiphon-region", it)) }
+                // Whether Psiphon fetches its tactics; automatic is the core's own choice and needs no word.
+                AetherPsiphonTactics.fromString(profile.aetherPsiphonTactics).core?.let { addAll(listOf("--psiphon-tactics", it)) }
                 // The bundled list, unless the profile wants Psiphon to fetch a fresh one before it dials anything.
                 if (profile.aetherPsiphonBundledList != false) addAll(listOf(PSIPHON_SERVER_ENTRIES, SHIPPED_LIST))
             }
@@ -589,7 +643,7 @@ object AetherCoreManager {
         awaitUntil(PROBE_EXIT_WAIT_MS, PROBE_POLL_MS) { coreProcesses(context).none { isProbe(it.ownerAlive, it.sessionMarked) } }
 
     /**
-     * True for a probe core, see [isProbe], that listens on one of [ports], ports a session's core takes. PattNG: on
+     * True for a probe core, see [isProbe], that listens on one of [ports], ports a session's core takes. v2block: on
      * the listener the session dials, or on another of its listeners, among them the core's default for a listener
      * a command leaves out, which two commands written by hand share; see [AetherCore.ports].
      */
@@ -643,11 +697,11 @@ object AetherCoreManager {
     internal fun invalidPort(core: AetherCore): Int? =
         core.port.takeIf { it !in 1..65535 } ?: core.ports.firstOrNull { it !in 1..65535 }
 
-    /** PattNG: why a start refuses its session: [reason] for the log, [message] with [argument] for the main screen. */
+    /** v2block: why a start refuses its session: [reason] for the log, [message] with [argument] for the main screen. */
     internal data class Refusal(val reason: String, @StringRes val message: Int, val argument: Any)
 
     /**
-     * PattNG: why a start refuses a session on [core], whose configuration is [content], before it looks at the ports
+     * v2block: why a start refuses a session on [core], whose configuration is [content], before it looks at the ports
      * other programs hold; null when it does not. A command written by hand may name a number that is no port, an address
      * the core does not take, where it would quietly listen on its default instead, a listener the app dials where it
      * does not reach it, where the session would stay connecting, or one port for two of its listeners: the core could not
@@ -1037,7 +1091,7 @@ object AetherCoreManager {
     internal fun isNoEchKeyWord(line: String): Boolean = noEchKey.containsMatchIn(line)
 
     /**
-     * PattNG: the core's words, as "tor: ..." or "psiphon: ...", when [line] says that Tor or Psiphon inside the
+     * v2block: the core's words, as "tor: ..." or "psiphon: ...", when [line] says that Tor or Psiphon inside the
      * tunnel, whose listener a session started with [arguments] is dialled on, has ended or could not start; null
      * for any other line, and for a session dialled on the core's own listener. The core logs it and ends (aether
      * lib.rs, watch_chain: "[-] {name}: {e}" at the error level under the target "aether"), and the session stops
@@ -1136,7 +1190,7 @@ object AetherCoreManager {
      * True when a SOCKS server answers on the loopback [port]: the connection is taken and the
      * greeting gets its reply. A listener bound before anything serves it, as Tor's is bound before
      * Tor has bootstrapped and a core's own is until its tunnel is up, takes the connection into its
-     * backlog and says nothing, so it does not count until it does. PattNG: that greeting is kept
+     * backlog and says nothing, so it does not count until it does. v2block: that greeting is kept
      * waiting, and the next question about the port reads on, rather than queue another connection
      * there each time, see [SocksAnswers].
      */
@@ -1398,7 +1452,7 @@ object AetherCoreManager {
     private const val PSIPHON_NAME = "PSIPHON"
 
     /**
-     * PattNG: whether what the app sends through the tunnel [argv] runs leaves it through WARP, the last part of
+     * v2block: whether what the app sends through the tunnel [argv] runs leaves it through WARP, the last part of
      * [pathOf]: not through Tor or Psiphon, which come last when they run inside the tunnel or are the whole of it.
      */
     internal fun leavesThroughWarp(argv: List<String>): Boolean = leavesThroughWarp(torModeOf(argv), psiphonModeOf(argv))
@@ -1467,7 +1521,7 @@ object AetherCoreManager {
         listenerAddressAfter(argv, flag)?.substringAfterLast(':', "")?.toIntOrNull()
 
     /**
-     * PattNG: the address after the listener option [flag] in [argv], as the core reads it: its own listener's (--bind) as
+     * v2block: the address after the listener option [flag] in [argv], as the core reads it: its own listener's (--bind) as
      * written, Tor's, Psiphon's and the HTTP proxies' trimmed (aether lib.rs, tor.rs and psiphon.rs); null when there is
      * none. Every reader of a listener's address or port goes by it, so that the app and the core agree on it.
      */
@@ -1475,7 +1529,7 @@ object AetherCoreManager {
         valueAfter(argv, flag)?.let { if (flag == "--bind") it else it.trim(::isRustWhitespace) }
 
     /**
-     * PattNG: whitespace as the core trims it, Rust's char::is_whitespace, the Unicode White_Space property. Kotlin's
+     * v2block: whitespace as the core trims it, Rust's char::is_whitespace, the Unicode White_Space property. Kotlin's
      * trim() takes U+001C to U+001F as well and leaves U+0085 out, so an address it trims could be one the core does not.
      */
     internal fun isRustWhitespace(c: Char): Boolean =
@@ -1483,7 +1537,7 @@ object AetherCoreManager {
             c == '\u2028' || c == '\u2029' || c == '\u202F' || c == '\u205F' || c == '\u3000'
 
     /**
-     * PattNG: whether a listener bound on [host], an IPv4 address, or an IPv6 one in brackets, as [isSocketAddress] takes
+     * v2block: whether a listener bound on [host], an IPv4 address, or an IPv6 one in brackets, as [isSocketAddress] takes
      * it, answers a connection to 127.0.0.1, where the app dials the core: 127.0.0.1 itself and every IPv4 address,
      * 0.0.0.0; and, since Android, as Linux, opens an IPv6 socket to IPv4 as well unless told otherwise, which the core
      * never does (tokio and mio set no IPV6_V6ONLY), every address of IPv6, ::, and the IPv4-mapped spellings of those two.
@@ -1496,7 +1550,7 @@ object AetherCoreManager {
         return mapped && ((groups[6] == 0x7F00 && groups[7] == 0x0001) || (groups[6] == 0 && groups[7] == 0))
     }
 
-    /** PattNG: the eight 16-bit groups of the IPv6 address [text], as [isIpv6Literal] takes it without a scope; null for none. */
+    /** v2block: the eight 16-bit groups of the IPv6 address [text], as [isIpv6Literal] takes it without a scope; null for none. */
     internal fun ipv6Groups(text: String): IntArray? {
         if ('%' in text || !isIpv6Literal(text)) return null
         fun groupsOf(part: String): List<Int> = if (part.isEmpty()) emptyList() else part.split(':').flatMap { group ->
@@ -1515,7 +1569,7 @@ object AetherCoreManager {
     }
 
     /**
-     * PattNG: true when the core takes [address] for a listener, as Rust's SocketAddr reads it: an IPv4 address, or an
+     * v2block: true when the core takes [address] for a listener, as Rust's SocketAddr reads it: an IPv4 address, or an
      * IPv6 one in brackets, then a colon and a port from 0 to 65535, leading zeros allowed. A host name is no such address.
      */
     internal fun isSocketAddress(address: String): Boolean {
@@ -1525,7 +1579,7 @@ object AetherCoreManager {
         return if (host.startsWith('[') && host.endsWith(']')) isIpv6Literal(host.substring(1, host.length - 1)) else isIpv4Literal(host)
     }
 
-    /** PattNG: four numbers from 0 to 255, joined by dots, none with a leading zero, as Rust reads an IPv4 address. */
+    /** v2block: four numbers from 0 to 255, joined by dots, none with a leading zero, as Rust reads an IPv4 address. */
     internal fun isIpv4Literal(text: String): Boolean {
         val parts = text.split('.')
         return parts.size == 4 && parts.all { part ->
@@ -1535,7 +1589,7 @@ object AetherCoreManager {
     }
 
     /**
-     * PattNG: an IPv6 address as Rust reads one: up to eight groups of one to four hex digits joined by colons, one "::"
+     * v2block: an IPv6 address as Rust reads one: up to eight groups of one to four hex digits joined by colons, one "::"
      * at most standing for one or more groups of zeros, an IPv4 address in place of the last two groups, and a scope
      * after a "%", a number a u32 holds.
      */
@@ -1558,7 +1612,7 @@ object AetherCoreManager {
         return if (halves.size == 2) count <= 7 else count == 8
     }
 
-    /** PattNG: one or more ASCII digits whose value, leading zeros and all, is at most [max], as Rust reads a port or a scope. */
+    /** v2block: one or more ASCII digits whose value, leading zeros and all, is at most [max], as Rust reads a port or a scope. */
     private fun isDecimalUpTo(text: String, max: Long): Boolean {
         if (text.isEmpty() || !text.all { it in '0'..'9' }) return false
         val significant = text.trimStart('0')
@@ -1568,13 +1622,16 @@ object AetherCoreManager {
     /**
      * The protocol [argv] selects, read the way the core reads it: the last of --protocol and the
      * protocol flags wins, a hop named without any of them selects the two-hop protocol it belongs
-     * to, warp-in-warp before masque-in-masque, and nothing at all is masque. Gool is WireGuard over
-     * MASQUE unless --gool-classic or a warp-in-warp hop setting, a scan of the hops included, makes
-     * it WARP-in-WARP, the classic gool, wherever they stand.
+     * to, warp-in-warp before masque-in-masque, then --wg-peer selects WireGuard, and nothing at all
+     * is masque (aether prompt.rs). Gool is WireGuard over MASQUE unless --gool-classic or a
+     * warp-in-warp hop setting, a scan of the hops included, makes it WARP-in-WARP, the classic gool,
+     * wherever they stand.
      */
     internal fun protocolOf(argv: List<String>): AetherProtocol {
         var chosen: AetherProtocol? = null
         var classicMode = false
+        // Any value, a blank one included, sets the core's variable, which then selects WireGuard.
+        var wireguardPeer = false
         // Each hop setting is a variable of the core's environment, so the last value given counts, a blank one included.
         val hops = HashMap<HopSetting, String>()
         for ((index, word) in argv.withIndex()) {
@@ -1597,6 +1654,7 @@ object AetherCoreManager {
                 "--mim-inner" -> value?.let { hops[HopSetting.MIM_INNER] = it }
                 "--mim-peers" -> value?.let { hops[HopSetting.MIM_PEERS] = it }
                 "--mim-scan" -> hops[HopSetting.MIM_PEERS] = "auto"
+                "--wg-peer" -> if (value != null) wireguardPeer = true
             }
         }
         // A blank value sets nothing for the core; a list of peers names hops unless it asks for a scan.
@@ -1609,6 +1667,7 @@ object AetherCoreManager {
             null -> when {
                 pinned(HopSetting.WIW_OUTER, HopSetting.WIW_INNER, HopSetting.WIW_PEERS) -> AetherProtocol.GOOL
                 pinned(HopSetting.MIM_OUTER, HopSetting.MIM_INNER, HopSetting.MIM_PEERS) -> AetherProtocol.MIM
+                wireguardPeer -> AetherProtocol.WIREGUARD
                 else -> AetherProtocol.MASQUE
             }
 
@@ -1624,7 +1683,7 @@ object AetherCoreManager {
      * over MASQUE until [protocolOf] finds what makes it the classic one.
      */
     private fun protocolNamed(name: String): AetherProtocol = when (name.trim().lowercase(Locale.US)) {
-        "wg", "wireguard" -> AetherProtocol.WIREGUARD
+        "wg", "wireguard", "warp" -> AetherProtocol.WIREGUARD
         "gool", "wiw", "warp-in-warp", "warpinwarp" -> AetherProtocol.WG_OVER_MASQUE
         "mim", "m2", "masque-in-masque", "masqueinmasque" -> AetherProtocol.MIM
         else -> AetherProtocol.MASQUE

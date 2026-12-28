@@ -69,7 +69,7 @@ class VlessFmtTest {
         assertEquals(original.remarks, reparsed.remarks)
     }
 
-    // PattNG: the share-link parameters it adds: dialMode, the ECH outbound, curvePreferences, enableSessionResumption
+    // v2block: the share-link parameters it adds: dialMode, the ECH outbound, curvePreferences, enableSessionResumption
     // and tcpUserTimeout.
     private fun createConfig(mode: String?): ProfileItem =
         ProfileItem.create(EConfigType.VLESS).apply {
@@ -149,7 +149,7 @@ class VlessFmtTest {
         assertEquals("code-1", reparsed?.dialMode)
     }
 
-    // PattNG: "cp" carries curvePreferences as the profile holds them, the comma percent-encoded, and "esr=1"
+    // v2block: "cp" carries curvePreferences as the profile holds them, the comma percent-encoded, and "esr=1"
     // enableSessionResumption when it is on; neither is written when unset.
     @Test
     fun test_toUriAndParse_carryCurvePreferencesAndSessionResumption() {
@@ -180,7 +180,7 @@ class VlessFmtTest {
         assertEquals(false, reparsedPlain?.enableSessionResumption)
     }
 
-    // PattNG: tcpUserTimeout, a sockopt option like dialMode, carried where the outbound connects over TCP
+    // v2block: tcpUserTimeout, a sockopt option like dialMode, carried where the outbound connects over TCP
     // (TcpUserTimeoutRule), and read back as a whole number above 0.
     @Test
     fun test_toUriAndParse_carryTcpUserTimeoutWhereItCounts() {

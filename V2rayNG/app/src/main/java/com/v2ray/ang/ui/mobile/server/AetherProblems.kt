@@ -5,11 +5,11 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.fmt.AetherFmt
 
-/** PattNG: a message of the Aether editor: the string resource [id], with [argument] in it when it names one. */
+/** v2block: a message of the Aether editor: the string resource [id], with [argument] in it when it names one. */
 internal data class EditorMessage(@StringRes val id: Int, val argument: Any? = null)
 
 /**
- * PattNG: the message the Aether editor shows for [problem], which [AetherFmt.normalize] found in [config] with
+ * v2block: the message the Aether editor shows for [problem], which [AetherFmt.normalize] found in [config] with
  * [takenPorts] held, on the Aether listen port [listenPort]. Those about the listeners of a command name the port, or the
  * option, they are about; the listen port where nothing else is to be named.
  */
@@ -22,6 +22,7 @@ internal fun messageOfAetherProblem(problem: AetherFmt.Problem, config: ProfileI
         AetherFmt.Problem.INVALID_FRAGMENT -> EditorMessage(R.string.aether_invalid_fragment)
         AetherFmt.Problem.INVALID_DNS -> EditorMessage(R.string.aether_invalid_dns)
         AetherFmt.Problem.INVALID_EXIT_LOC -> EditorMessage(R.string.aether_invalid_exit_loc)
+        AetherFmt.Problem.INVALID_NAT64 -> EditorMessage(R.string.aether_invalid_nat64)
         AetherFmt.Problem.INVALID_ECH_DNS -> EditorMessage(R.string.aether_invalid_ech_dns)
         AetherFmt.Problem.INVALID_ECH_DOMAIN -> EditorMessage(R.string.aether_invalid_ech_domain)
         AetherFmt.Problem.LISTEN_PORT_TAKEN ->

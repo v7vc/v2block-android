@@ -20,7 +20,7 @@ import com.v2ray.ang.vm.SubEditViewModel
 class TvSubEditActivity : BaseComponentActivity() {
     private val subId by lazy { intent.getStringExtra(EXTRA_SUBSCRIPTION_ID).orEmpty() }
 
-    /** PattNG: the save and the delete, which outlive this activity when it is recreated, see [SubEditViewModel]. */
+    /** v2block: the save and the delete, which outlive this activity when it is recreated, see [SubEditViewModel]. */
     private val viewModel: SubEditViewModel by viewModels {
         viewModelFactory {
             initializer { SubEditViewModel(application, SubEditRepository(), subId) }
@@ -35,7 +35,7 @@ class TvSubEditActivity : BaseComponentActivity() {
             onSaved = { finish() },
             onDeleted = { finish() }
         )
-        // PattNG: the subscription and the names of the profiles are read off the main thread; until they are, the
+        // v2block: the subscription and the names of the profiles are read off the main thread; until they are, the
         // screen waits.
         val opening = opened
         if (opening == null) {
@@ -49,7 +49,7 @@ class TvSubEditActivity : BaseComponentActivity() {
     }
 
     /**
-     * PattNG: the screen closes only once the save or the delete that runs has written, telling the screen it returns
+     * v2block: the screen closes only once the save or the delete that runs has written, telling the screen it returns
      * to what it did, see [com.v2ray.ang.vm.EditorViewModel.leaveScreen].
      */
     override fun finish() {
@@ -65,7 +65,7 @@ class TvSubEditActivity : BaseComponentActivity() {
 }
 
 /**
- * PattNG: what [TvSubscriptionEditor] edits, [edited]'s, set on this subscription as stored when the save writes it: the
+ * v2block: what [TvSubscriptionEditor] edits, [edited]'s, set on this subscription as stored when the save writes it: the
  * rest stays, as its update time and usage, which a background update can write meanwhile, and its override address and
  * port, which the editor does not show.
  */
