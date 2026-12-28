@@ -30,7 +30,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: List APKs
-        run: ls -lh dist
+        run: find dist -type f | sort
 
       - name: Create GitHub Release and upload APKs
         env:
@@ -49,7 +49,9 @@ jobs:
           Licensed under GPL-3.0.
           Credits: based on PattNG by patterniha, itself a fork of v2rayNG by 2dust.
           EOF
-          gh release create "${{ inputs.tag }}" dist/*.apk \
+          mapfile -t apks < <(find dist -name "*.apk" | sort)
+          ls -lh "${apks[@]}"
+          gh release create "${{ inputs.tag }}" "${apks[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --title "v2block-android ${{ inputs.tag }}" \
             --notes-file notes.md
