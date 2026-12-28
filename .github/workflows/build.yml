@@ -12,9 +12,9 @@ jobs:
     env:
       NDK_VERSION: '30.0.16248370'
       GO_VERSION: '1.26'
-      # Exact commits taken from the PattNG fork this app is based on
-      LIBXRAY_SHA: 'a274c105d2cdd0155780754c7242b5072a2aaf46'
-      AETHER_SHA: 'd58f9d568083129ce2c767c85054021eb3ee6a38'
+      # Exact commits taken from the v2block fork this app is based on
+      LIBXRAY_SHA: 'c4f9fe839be9878c144b788b813e4a7ab1b7db07'
+      AETHER_SHA: '84b2eb3c1a7d8f6135c5b1d40bb71baa0ecfaa6c'
       HEV_SHA: '74a76b9eca60f34b72f333f8664d353a0c9adf20'
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +63,7 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
       - name: Restore libaether
         id: c-aether
         uses: actions/cache/restore@v4
@@ -148,14 +148,43 @@ jobs:
             -Pandroid.injected.signing.key.alias=v2block \
             -Pandroid.injected.signing.key.password=v2block123
 
-      - name: List native libraries in the APK
+      - name: Check native libraries in the APKs
         run: |
+          status=0
           for apk in V2rayNG/app/build/outputs/apk/*/release/*.apk; do
-            echo "$apk"; unzip -Z1 "$apk" | grep '^lib/' | sed 's/^/  /'
+            entries=$(unzip -Z1 "$apk" | grep '^lib/' || true)
+            echo "$(basename "$apk"):"; echo "$entries" | sed 's/^/  /'
+            for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+              echo "$entries" | grep -q "^lib/$abi/" || continue
+              for lib in libaether.so libpsiphon-tunnel-core.so liblyrebird.so libhevtun.so; do
+                echo "$entries" | grep -qx "lib/$abi/$lib" || { echo "::error::$(basename "$apk") lacks lib/$abi/$lib"; status=1; }
+              done
+            done
           done
+          exit $status
 
       - uses: actions/upload-artifact@v4
         with:
-          name: v2block-apk
-          path: V2rayNG/app/build/outputs/apk/**/release/*.apk
+          name: v2block-arm64-v8a
+          path: V2rayNG/app/build/outputs/apk/**/release/*arm64-v8a*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2block-armeabi-v7a
+          path: V2rayNG/app/build/outputs/apk/**/release/*armeabi-v7a*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2block-x86
+          path: V2rayNG/app/build/outputs/apk/**/release/*_x86.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2block-x86_64
+          path: V2rayNG/app/build/outputs/apk/**/release/*x86_64*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2block-universal
+          path: V2rayNG/app/build/outputs/apk/**/release/*universal*.apk
           if-no-files-found: error
