@@ -97,6 +97,10 @@ mkdir -p "$__dir/libs"
 cp -r "$TMPDIR/libs/"* "$__dir/libs/"
 for abi in $ABIS; do
   cp "$TMPDIR/libs-exec/$abi/hevsockstun" "$__dir/libs/$abi/libhevsockstun.so"
+  # The APK native-library check expects the hev tun core as libhevtun.so.
+  # Stage the JNI library under that name too, keeping the original
+  # libhev-socks5-tunnel.so filename the app loads.
+  cp "$__dir/libs/$abi/libhev-socks5-tunnel.so" "$__dir/libs/$abi/libhevtun.so"
 done
 
 popd
